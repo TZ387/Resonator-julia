@@ -2,6 +2,8 @@
 
 **Note: The code is still being worked on, and there exists a high probability that various bugs exist, including those that lead to wrong results.**
 
+**However, even original code had some problems, like wrong implrementation in ojac_rk.**
+
 A Julia implementation of a laser resonator simulation. This code models the temporal and spatial evolution of laser pulses in a cavity with active gain medium, using Fourier optics for wave propagation.
 
 To run the code, simply run one of examples, such as example_ndyag_qswitch.jl. The necessary condition for this is of course to have Julia and necessary packages installed.

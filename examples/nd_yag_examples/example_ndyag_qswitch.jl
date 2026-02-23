@@ -103,7 +103,7 @@ function setup_cavity(params::SimParams)
         f_rod = 65.0,             # Thermal lens focal length (m)
         
         # === Initial Conditions ===
-        initial_inversion = 0.02, # Initial population inversion (2%)
+        initial_inversion = 0.0107, # Initial population inversion (1.07%)
         
         # === Simulation Settings ===
         max_time = 150e-9,        # Maximum simulation time (150 ns)

@@ -206,8 +206,8 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
         println("\nPulse duration (2σ): ", @sprintf("%.2f ns", t_width))
     end
     
-    extracted_energy = (1 / params.gamma) * sum(N_initial .- N_final) * params.h * params.c0 / params.lam * 
-                       params.delta^2 * config.dpal
+    extracted_energy = 0.5 * (1 / params.gamma) * sum(N_initial .- N_final) * params.h * params.c0 / params.lam * 
+                       params.delta^2 * (config.d1 + config.dpal * config.nrod + config.d2)
     
     println("Energy extracted from medium: ", @sprintf("%.3e J", extracted_energy))
 end

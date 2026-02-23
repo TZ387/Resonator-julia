@@ -129,11 +129,23 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
     """
     Amplify electromagnetic field through gain medium using analytic solution
     of the two-equation system (logistic reduction).
+
+    Rate equations:   df/dt = a*f*N,   dN/dt = -b*f*N
+
+    Correct Nd:YAG coefficients (integrated over rod transit time Tpal):
+        a = sigma * c0 / nrod
+        b = 2 * sigma * c0 / nrod
+        Ttot = Tpal   (rate equations apply only inside the rod)
+
+    Old (incorrect) coefficients — kept for reference, switch by uncommenting:
+        b = params.sig * params.c0 / config.nrod
+        a = b * config.dpal / (params.c0 * config.Tres)
+        Ttot = config.Tres
     """
-    # Physical parameters
-    b = params.sig * params.c0 / config.nrod
-    a = b * config.dpal / (params.c0 * config.Tres)
-    Ttot = config.Tres
+    # Physical parameters (corrected)
+    a = params.sig * params.c0 / config.nrod
+    b = 2.0 * params.sig * params.c0 / config.nrod
+    Ttot = config.Tpal
     
     # Add spontaneous emission
     random_phase = [aperture_mask[i,j] > 0.1 ? exp(2π*im*rand()) : 0.0+0.0im 
@@ -155,6 +167,7 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         N_out = N0
     else
         # General case: use conserved quantity C = b*I + a*N
+        # (derived from: d/dt(f + a/b * N) = 0  =>  b*f + a*N = const)
         C = b .* I0 .+ a .* N0
         
         # Compute I_out using logistic solution
