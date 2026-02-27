@@ -145,7 +145,7 @@ function plot_3d_profile(results, params; field=:NF)
     return plt
 end
 
-function plot_all_results(results, params, config)
+function plot_all_results(results, params, config, filepath="")
     """
     Generate all main plots for simulation results
     
@@ -159,6 +159,8 @@ function plot_all_results(results, params, config)
         results: Simulation results from run_simulation
         params: Physical parameters (SimParams)
         config: Cavity configuration from setup_cavity
+        filepath: Optional directory path for saving figures. If empty, figures are not saved.
+                  Use "./" to save in current directory.
     """
     
     println("\nGenerating plots...")
@@ -174,6 +176,17 @@ function plot_all_results(results, params, config)
     display(p2)
     display(p3)
     display(p4)
+
+    # Save figures if filepath is provided
+    if !isempty(filepath)
+        # Ensure filepath ends with a separator
+        save_path = endswith(filepath, ['/', '\\']) ? filepath : filepath * "/"
+        
+        savefig(p1, save_path * "power_vs_time.png")
+        savefig(p2, save_path * "beam_profiles.png")
+        savefig(p3, save_path * "beam_cross_sections.png")
+        savefig(p4, save_path * "3d_profile.png")
+    end
     
     return (power=p1, profiles=p2, cross_sections=p3, profile_3d=p4)
 end
