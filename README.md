@@ -16,6 +16,8 @@ Note that if you run the code in Vscode, it will need more time for the first ru
 * FFTW.jl package for Fast Fourier Transforms
 * Plots.jl package for visualization
 
+**Note:** Due to some bugs and admin rights limitations on company computers (which prevents the installation of some julia packages), the plots can be only correctly displayed inside VS code. Go to Settings (CTRL + ,), write julia plot in search bar and check the Julia: Use Plot Pane option to enable that.
+
 ## How to Install Julia on VS Code (Windows)
 
 ### **1. Install Julia using juliaup (recommended)**

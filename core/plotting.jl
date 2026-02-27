@@ -145,15 +145,74 @@ function plot_3d_profile(results, params; field=:NF)
     return plt
 end
 
+function plot_energy_analysis(results, config)
+    """
+    Plot cumulative energy extraction and energy efficiency
+    
+    Shows total output energy evolution during pulse
+    """
+    
+    # Calculate cumulative energy
+    cumulative_energy = cumsum(results.power) .* config.Tres
+    
+    plt = plot(layout=(2,1), size=(800, 600))
+    
+    # Cumulative energy
+    plot!(plt[1], results.time, cumulative_energy .* 1000,  # Convert to mJ
+          xlabel="Time (ns)",
+          ylabel="Cumulative Energy (mJ)",
+          title="Energy Output vs Time",
+          legend=false,
+          linewidth=2,
+          color=:blue)
+    
+    # Instantaneous power with statistics
+    plot!(plt[2], results.time, results.power ./ 1000,  # Convert to kW
+          xlabel="Time (ns)",
+          ylabel="Power (kW)",
+          title="Output Power Pulse",
+          legend=false,
+          linewidth=2,
+          color=:green,
+          fill=(0, 0.3, :green))
+    
+    return plt
+end
+
+function plot_far_field_3d(results, params)
+    """
+    Create 3D surface plot of far-field profile
+    
+    Complements the near-field 3D view
+    """
+    
+    ff_profile = fftshift(results.intensity_FF)
+    
+    plt = surface(log10.(ff_profile .+ 1),  # Log scale for better visualization
+                  xlabel="fx (pixels)",
+                  ylabel="fy (pixels)",
+                  zlabel="log₁₀(Intensity)",
+                  title="Far-Field 3D Profile (log scale)",
+                  camera=(30, 30),
+                  size=(700, 600),
+                  colorbar=true)
+    
+    return plt
+end
+
+
+
 function plot_all_results(results, params, config, filepath="")
     """
     Generate all main plots for simulation results
     
     Creates:
     - Power vs time + loss modulation
+    - Energy analysis and cumulative output
     - Near-field and far-field profiles
     - Beam cross-sections
-    - 3D near-field profile
+    - 3D near-field and far-field profiles
+    - Beam quality metrics
     
     Args:
         results: Simulation results from run_simulation
@@ -167,28 +226,35 @@ function plot_all_results(results, params, config, filepath="")
     
     # Main plots
     p1 = plot_power_vs_time(results, config)
-    p2 = plot_beam_profiles(results, params)
-    p3 = plot_beam_cross_sections(results, params)
-    p4 = plot_3d_profile(results, params, field=:NF)
+    p2 = plot_energy_analysis(results, config)
+    p3 = plot_beam_profiles(results, params)
+    p4 = plot_beam_cross_sections(results, params)
+    p5 = plot_3d_profile(results, params, field=:NF)
+    p6 = plot_far_field_3d(results, params)
     
     # Display
     display(p1)
     display(p2)
     display(p3)
     display(p4)
+    display(p5)
+    display(p6)
 
     # Save figures if filepath is provided
     if !isempty(filepath)
         # Ensure filepath ends with a separator
         save_path = endswith(filepath, ['/', '\\']) ? filepath : filepath * "/"
         
-        savefig(p1, save_path * "power_vs_time.png")
-        savefig(p2, save_path * "beam_profiles.png")
-        savefig(p3, save_path * "beam_cross_sections.png")
-        savefig(p4, save_path * "3d_profile.png")
+        savefig(p1, save_path * "01_power_vs_time.png")
+        savefig(p2, save_path * "02_energy_analysis.png")
+        savefig(p3, save_path * "03_beam_profiles.png")
+        savefig(p4, save_path * "04_beam_cross_sections.png")
+        savefig(p5, save_path * "05_3d_nf_profile.png")
+        savefig(p6, save_path * "06_3d_ff_profile.png")
     end
     
-    return (power=p1, profiles=p2, cross_sections=p3, profile_3d=p4)
+    return (power=p1, energy=p2, profiles=p3, cross_sections=p4, 
+            profile_3d_nf=p5, profile_3d_ff=p6)
 end
 
 # ============================================================================
@@ -196,4 +262,5 @@ end
 # ============================================================================
 
 export plot_power_vs_time, plot_beam_profiles, plot_beam_cross_sections
-export plot_3d_profile, plot_all_results
+export plot_3d_profile, plot_far_field_3d, plot_energy_analysis
+export plot_all_results
