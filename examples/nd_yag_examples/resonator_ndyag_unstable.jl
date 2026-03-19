@@ -16,6 +16,37 @@ include("../../core/optics.jl")
 struct UnstableNdYAGTopology <: ResonatorTopology end
 
 # ============================================================================
+# GAIN MEDIUM INITIALISATION (engine interface)
+# ============================================================================
+
+function initialize_gain_medium(::UnstableNdYAGTopology, params::SimParams, config, elements)
+    """
+    Initialise the 4-level Nd:YAG gain medium.
+
+    Returns a plain population-inversion matrix N (upper − lower ≈ upper for 4-level).
+    N_initial is kept for energy bookkeeping in extract_inversion_energy.
+    """
+    N         = params.n0 * config.initial_inversion .* elements.gain_aperture
+    N_initial = copy(N)
+    return N, N_initial
+end
+
+function extract_inversion_energy(::UnstableNdYAGTopology, N_initial, N_final, params, config)
+    """
+    Energy extracted from the Nd:YAG gain medium over the whole pulse.
+
+    Uses the stored difference ΔN integrated over the rod volume.
+    Factor 0.5 accounts for both passes per round-trip; 1/gamma corrects
+    for quantum efficiency.
+    """
+    return 0.5 * (1 / params.gamma) *
+           sum(N_initial .- N_final) *
+           params.h * params.c0 / params.lam *
+           params.delta^2 *
+           (config.d1 + config.dpal * config.nrod + config.d2)
+end
+
+# ============================================================================
 # ELEMENT CONSTRUCTION
 # ============================================================================
 
@@ -69,13 +100,14 @@ end
 
 function cavity_pass!(
     ::UnstableNdYAGTopology,
-    E_first,    # First beam (output→rear)
-    E_second,   # Second beam (rear→output)
+    E_first,       # First beam (output→rear)
+    E_second,      # Second beam (rear→output)
     N, 
     elements, 
     loss_factor, 
     params::SimParams,
-    config
+    config,
+    iteration::Int = 0   # unused for Nd:YAG, present for interface compatibility
 )
     """
     Single complete cavity pass with both beams.
@@ -115,7 +147,7 @@ function cavity_pass!(
     E_second = propagate(E_second, elements.prop_d1, elements.filter)
     
     # Output coupling
-    E_out = elements.out_lens .* E_second .* sqrt.(1.0 .- elements.output_refl)
+    E_out    = elements.out_lens .* E_second .* sqrt.(1.0 .- elements.output_refl)
     E_second = E_second .* sqrt.(elements.output_refl) .* elements.output
     
     return E_first, E_second, N, E_out
@@ -136,15 +168,10 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         a = sigma * c0 / nrod
         b = 2 * sigma * c0 / nrod
         Ttot = Tpal   (rate equations apply only inside the rod)
-
-    Old (incorrect) coefficients — kept for reference, switch by uncommenting:
-        b = params.sig * params.c0 / config.nrod
-        a = b * config.dpal / (params.c0 * config.Tres)
-        Ttot = config.Tres
     """
     # Physical parameters (corrected)
-    a = params.sig * params.c0 / config.nrod
-    b = 2.0 * params.sig * params.c0 / config.nrod
+    a    = params.sig * params.c0 / config.nrod
+    b    = 2.0 * params.sig * params.c0 / config.nrod
     Ttot = config.Tpal
     
     # Add spontaneous emission
@@ -156,7 +183,7 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
     I0 = abs2.(E_init)
     N0 = max.(N, 0.0)
     
-    # Solve for I_out and N_out based on special cases
+    # Solve for I_out and N_out
     if iszero(a) && iszero(b)
         I_out, N_out = I0, N0
     elseif iszero(a)
@@ -166,26 +193,23 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         I_out = I0 .* exp.(a .* N0 .* Ttot)
         N_out = N0
     else
-        # General case: use conserved quantity C = b*I + a*N
-        # (derived from: d/dt(f + a/b * N) = 0  =>  b*f + a*N = const)
+        # General case: conserved quantity C = b*I + a*N
         C = b .* I0 .+ a .* N0
         
-        # Compute I_out using logistic solution
         I_out = similar(I0)
         for idx in eachindex(I0)
-            if abs(C[idx]) > 1e-300  # C ≠ 0
+            if abs(C[idx]) > 1e-300
                 exp_term = exp(-C[idx] * Ttot)
-                denom = b * I0[idx] + (C[idx] - b * I0[idx]) * exp_term
-                denom = denom + (denom == 0.0) * 1e-300  # Protect against zero
+                denom    = b * I0[idx] + (C[idx] - b * I0[idx]) * exp_term
+                denom    = denom + (denom == 0.0) * 1e-300
                 I_out[idx] = C[idx] * I0[idx] / denom
-            elseif I0[idx] > 0.0     # C = 0, I0 ≠ 0
+            elseif I0[idx] > 0.0
                 I_out[idx] = I0[idx] / (1.0 + b * I0[idx] * Ttot)
-            else                     # C = 0, I0 = 0
+            else
                 I_out[idx] = 0.0
             end
         end
         
-        # Recover N from conserved quantity
         N_out = (C .- b .* I_out) ./ a
     end
     
@@ -211,20 +235,19 @@ function validate_config(config)
         :d1, :d2, :r_rod, :dpal, :nrod,
         :R_rear, :R_out,
         :R0_gauss, :R_edge_gauss, :w_gauss, :gauss_order,
-        :gauss_x_offset, :gauss_y_offset,  # ADDED
+        :gauss_x_offset, :gauss_y_offset,
         :f_rod, :f_out_lens, 
         :loss, :loss_modulation, :initial_inversion,
         :Tres, :Tpal,
         :max_time, :max_iterations, :progress_interval
     ]
     
-    missing = [field for field in required if !haskey(config, field)]
+    missing_fields = [field for field in required if !haskey(config, field)]
     
-    if !isempty(missing)
-        error("Configuration missing required fields: $(missing)")
+    if !isempty(missing_fields)
+        error("Configuration missing required fields: $(missing_fields)")
     end
     
-    # Verify loss_modulation is callable
     if !isa(config.loss_modulation, Function)
         error("config.loss_modulation must be a function")
     end

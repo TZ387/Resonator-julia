@@ -34,7 +34,7 @@ function setup_parameters()
     sig = 2.8e-23             # Stimulated emission cross-section (m²)
     n0 = 1.38e26              # Nd ion density (ions/m³)
     Tfluor = 230e-6           # Upper-level lifetime (230 μs)
-    gamma = 1                 # Quantum efficiency (assumed 1)
+    gamma = 1.0                 # Quantum efficiency (assumed 1)
     
     return SimParams(n, interval, delta, lam, k, sig, c0, n0, h, Tfluor, gamma)
 end

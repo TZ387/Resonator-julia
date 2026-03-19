@@ -31,13 +31,13 @@ function setup_parameters()
     h = 6.62e-34
     
     # === Gain Medium Properties (Er:YAG specific) ===
-    sig = 4.6e-24             # Stimulated emission cross-section (m²)
-    n0 = 1.38e26              # Er ion density (ions/m³)
-    Tfluor = 100e-6           # Upper-level lifetime (100 μs)
-    # Er:YAG quantum efficiency: gamma = 1 + alfa7/beta2
-    gamma = 1.2  # (1 + 0.04/0.2 = 1.2)
+    sig    = 4.6e-24           # Stimulated emission cross-section (m²)
+    n0     = 1.38e26           # Er ion density (ions/m³)
+    Tfluor = 100e-6            # Upper-level lifetime (100 μs)
+    # Er:YAG effective quantum efficiency: gamma = 1 + alfa7/beta2 = 1 + 0.04/0.2 = 1.2
+    gamma  = 1.2
     
-    return SimParams(n, interval, delta, lam, k, sig, c0, n0, h, Tfluor, gamma)
+    return SimParams(n, interval, delta, lam, k, sig, c0, n0, h, Tfluor, Float64(gamma))
 end
 
 # ============================================================================
@@ -56,50 +56,48 @@ function setup_cavity(params::SimParams)
     base_config = (
         # === Cavity Losses ===
         loss = 0.05,              # Cavity loss per pass
-        
+
         # === Geometry ===
-        d1 = 0.0324,              # Output mirror → gain medium (m)
-        d2 = 0.07,                # Gain medium exit → rear mirror (m)
+        d1   = 0.0324,            # Output mirror → gain medium (m)
+        d2   = 0.07,              # Gain medium exit → rear mirror (m)
         dpal = 0.090,             # Gain medium length (90 mm)
         nrod = 1.82,              # YAG refractive index
         r_rod = 0.002,            # Rod aperture radius (2 mm)
         
         # === Mirror Curvatures ===
         R_rear = 1.26,            # Rear mirror radius (m, concave)
-        R_out = -10000,           # Output mirror (m, nearly flat)
+        R_out  = -10000.0,        # Output mirror (m, nearly flat)
         
         # === Gaussian Output Coupling Profile ===
-        R0_gauss = 0.86,          # Center reflectivity (86%)
-        R_edge_gauss = 0.0,       # Edge reflectivity (0%)
-        w_gauss = 0.1,            # Gaussian beam waist (100 mm)
-        gauss_order = 5,          # Super-Gaussian order
-        gauss_x_offset = 0.0,     # Horizontal offset of Gaussian center (m)
-        gauss_y_offset = 0.0,     # Vertical offset of Gaussian center (m)
+        R0_gauss      = 0.86,     # Centre reflectivity (86%)
+        R_edge_gauss  = 0.0,      # Edge reflectivity (0%)
+        w_gauss       = 0.1,      # Gaussian beam waist (100 mm – essentially flat)
+        gauss_order   = 5,        # Super-Gaussian order
+        gauss_x_offset = 0.0,     # Horizontal offset (m)
+        gauss_y_offset = 0.0,     # Vertical offset (m)
         
         # === Lenses ===
         f_rod = 65.0,             # Thermal lens focal length (m)
         
         # === Er:YAG Specific Parameters ===
-        alfa7 = 0.04,             # Lower level population fraction
-        beta2 = 0.2,              # Upper level branching ratio
-        tau1 = 0.004,             # Lower level lifetime (s)
-        tau2 = 0.0001,            # Upper level lifetime (s)
-        Wcross = 2.5e-22,         # Cross-relaxation coefficient (m³/s)
+        alfa7  = 0.04,            # Lower level absorption cross-section fraction
+        beta2  = 0.2,             # Upper level emission branching ratio
+        tau1   = 0.004,           # Lower level lifetime (s)
+        tau2   = 0.0001,          # Upper level lifetime (s)
+        Wcross = 2.5e-22,         # Cross-relaxation (upconversion) coefficient (m³/s)
         
         # === Initial Conditions ===
-        initial_inversion = 0.0107, # Initial population inversion (1.07%)
+        initial_inversion = 0.014,  # Initial fractional population in upper level
         
         # === Simulation Settings ===
-        max_time = 150e-9,        # Maximum simulation time (150 ns)
-        max_iterations = 250,     # Maximum cavity passes
-        progress_interval = 20    # Print progress every N passes
+        max_time          = 150e-9, # Maximum simulation time (150 ns)
+        max_iterations    = 250,    # Maximum cavity round-trips
+        progress_interval = 20      # Print progress every N passes
     )
     
     # Second pass: add derived parameters
     config = merge(base_config, (
-        # Output lens: -2*R_out
-        f_out_lens = -2*base_config.R_out,         
-        # === Timing (derived from geometry) ===
+        f_out_lens = -2 * base_config.R_out,
         Tres = (base_config.d1 + base_config.dpal * base_config.nrod + base_config.d2) / params.c0,
         Tpal = base_config.nrod * base_config.dpal / params.c0,
     ))
@@ -116,6 +114,7 @@ end
 # ============================================================================
 # MAIN EXECUTION
 # ============================================================================
+
 function main()
     println("\n" * "="^60)
     println("Q-Switched Er:YAG Prism Resonator")
@@ -126,10 +125,10 @@ function main()
     config, elements = setup_cavity(params)
     topology = PrismEr_YAGTopology()
 
-    # Run simulation with topology
+    # Run simulation
     results = run_simulation(params, config, elements, topology)
 
-    # Generate and display plots with explicit config parameter
+    # Generate and display plots
     plots = plot_all_results(results, params, config)
 
     return results
