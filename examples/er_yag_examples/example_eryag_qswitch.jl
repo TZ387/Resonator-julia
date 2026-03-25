@@ -90,9 +90,9 @@ function setup_cavity(params::SimParams)
         initial_inversion = 0.014,  # Initial fractional population in upper level
         
         # === Simulation Settings ===
-        max_time          = 150e-9, # Maximum simulation time (150 ns)
-        max_iterations    = 250,    # Maximum cavity round-trips
-        progress_interval = 20      # Print progress every N passes
+        max_time          = 2250e-9, # Maximum simulation time
+        max_iterations    = 1500,    # Maximum cavity round-trips
+        progress_interval = 50      # Print progress every N passes
     )
     
     # Second pass: add derived parameters

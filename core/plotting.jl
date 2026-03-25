@@ -46,7 +46,8 @@ function plot_power_vs_time(results, config)
           title="Q-Switch Loss Modulation",
           legend=false,
           linewidth=2,
-          color=:red)
+          color=:red,
+          ylims=(0, 1))
     
     return plt
 end

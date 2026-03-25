@@ -124,6 +124,36 @@ function build_elements(config, params::SimParams)
 end
 
 # ============================================================================
+# PREALLOCATED SCRATCH BUFFERS FOR RK4
+# ============================================================================
+
+struct AmplifyBuffers
+    # Intermediate populations for each RK stage
+    n1_s::Matrix{Float64}
+    n2_s::Matrix{Float64}
+    # Increments for each of the 4 stages (n1, n2, I)
+    k1n1::Matrix{Float64};  k1n2::Matrix{Float64};  k1I::Matrix{Float64}
+    k2n1::Matrix{Float64};  k2n2::Matrix{Float64};  k2I::Matrix{Float64}
+    k3n1::Matrix{Float64};  k3n2::Matrix{Float64};  k3I::Matrix{Float64}
+    k4n1::Matrix{Float64};  k4n2::Matrix{Float64};  k4I::Matrix{Float64}
+    # Shared intermediate: stimulated emission term and cross-relaxation term
+    stim::Matrix{Float64}
+    cross::Matrix{Float64}
+end
+
+function AmplifyBuffers(n::Int)
+    z() = zeros(Float64, n, n)
+    AmplifyBuffers(
+        z(), z(),
+        z(), z(), z(),
+        z(), z(), z(),
+        z(), z(), z(),
+        z(), z(), z(),
+        z(), z(),
+    )
+end
+
+# ============================================================================
 # SINGLE CAVITY PASS
 # ============================================================================
 
@@ -136,7 +166,8 @@ function cavity_pass!(
     loss_factor,
     params::SimParams,
     config,
-    iteration::Int = 0   # Main-loop counter; drives the rotating prism angle
+    iteration::Int = 0,   # Main-loop counter; drives the rotating prism angle
+    buffers::AmplifyBuffers = AmplifyBuffers(params.n)  # preallocated scratch
 )
     """
     Single complete cavity pass with both beams for Er:YAG resonator
@@ -160,7 +191,7 @@ function cavity_pass!(
     E_first = elements.rod_lens .* E_first
     E_first = propagate(E_first, elements.prop_rod, elements.filter)
     
-    n1, n2, E_first = amplify_eryag(n1, n2, E_first, elements.gain_aperture, params, config)
+    n1, n2, E_first = amplify_eryag(n1, n2, E_first, elements.gain_aperture, params, config, buffers)
     
     E_first = elements.rod_lens .* E_first
     E_first = elements.gain_aperture .* E_first
@@ -175,7 +206,7 @@ function cavity_pass!(
     E_second = elements.rod_lens .* E_second
     E_second = propagate(E_second, elements.prop_rod, elements.filter)
     
-    n1, n2, E_second = amplify_eryag(n1, n2, E_second, elements.gain_aperture, params, config)
+    n1, n2, E_second = amplify_eryag(n1, n2, E_second, elements.gain_aperture, params, config, buffers)
     
     E_second = elements.rod_lens .* E_second
     E_second = elements.gain_aperture .* E_second
@@ -192,7 +223,8 @@ end
 # Er:YAG GAIN MEDIUM DYNAMICS (3-LEVEL WITH CROSS-RELAXATION)
 # ============================================================================
 
-function amplify_eryag(n1, n2, E, aperture_mask, params::SimParams, config)
+function amplify_eryag(n1, n2, E, aperture_mask, params::SimParams, config,
+                       buffers::AmplifyBuffers)
     """
     Amplify electromagnetic field through Er:YAG gain medium using
     Runge-Kutta 4 integration of the 3-level rate equations.
@@ -224,47 +256,58 @@ function amplify_eryag(n1, n2, E, aperture_mask, params::SimParams, config)
                  for i in 1:params.n, j in 1:params.n]
     E_init = E .+ sqrt.(max.(N_eff, 0.0) .* config.Tpal / params.Tfluor / 100) .* rnd_phase
     
-    # Initial conditions
-    I      = copy(abs2.(E_init))
-    n1_rk  = copy(max.(n1, 0.0))
-    n2_rk  = copy(max.(n2, 0.0))
-    
+    # Initial conditions (copies so we don't mutate the inputs)
+    I     = abs2.(E_init)
+    n1_rk = max.(n1, 0.0)
+    n2_rk = max.(n2, 0.0)
+
+    # Unpack scratch buffers
+    (; n1_s, n2_s,
+       k1n1, k1n2, k1I,
+       k2n1, k2n2, k2I,
+       k3n1, k3n2, k3I,
+       k4n1, k4n2, k4I,
+       stim, cross) = buffers
+
     for _ in 1:del
         # === Stage 1 ===
-        stim1  = dt .* a .* I .* (beta2 .* n2_rk .- alfa7 .* n1_rk)
-        cross1 = dt .* Wcross .* n1_rk.^2
-        k1n1   =  stim1 .+ dt .* (n2_rk ./ tau2 .- n1_rk ./ tau1) .- 2 .* cross1
-        k1n2   = -stim1 .- dt .* (n2_rk ./ tau2)                   .+     cross1
-        k1I    =  stim1
+        @. stim  = dt * a * I * (beta2 * n2_rk - alfa7 * n1_rk)
+        @. cross = dt * Wcross * n1_rk^2
+        @. k1n1  =  stim + dt * (n2_rk / tau2 - n1_rk / tau1) - 2 * cross
+        @. k1n2  = -stim - dt * (n2_rk / tau2)                 +     cross
+        @. k1I   =  stim
 
         # === Stage 2 ===
-        n1_2   = n1_rk .+ k1n1 ./ 2;  n2_2 = n2_rk .+ k1n2 ./ 2
-        stim2  = dt .* a .* (I .+ k1I ./ 2) .* (beta2 .* n2_2 .- alfa7 .* n1_2)
-        cross2 = dt .* Wcross .* n1_2.^2
-        k2n1   =  stim2 .+ dt .* (n2_2 ./ tau2 .- n1_2 ./ tau1) .- 2 .* cross2
-        k2n2   = -stim2 .- dt .* (n2_2 ./ tau2)                  .+     cross2
-        k2I    =  stim2
+        @. n1_s  = n1_rk + k1n1 / 2
+        @. n2_s  = n2_rk + k1n2 / 2
+        @. stim  = dt * a * (I + k1I / 2) * (beta2 * n2_s - alfa7 * n1_s)
+        @. cross = dt * Wcross * n1_s^2
+        @. k2n1  =  stim + dt * (n2_s / tau2 - n1_s / tau1) - 2 * cross
+        @. k2n2  = -stim - dt * (n2_s / tau2)                +     cross
+        @. k2I   =  stim
 
         # === Stage 3 ===
-        n1_3   = n1_rk .+ k2n1 ./ 2;  n2_3 = n2_rk .+ k2n2 ./ 2
-        stim3  = dt .* a .* (I .+ k2I ./ 2) .* (beta2 .* n2_3 .- alfa7 .* n1_3)
-        cross3 = dt .* Wcross .* n1_3.^2
-        k3n1   =  stim3 .+ dt .* (n2_3 ./ tau2 .- n1_3 ./ tau1) .- 2 .* cross3
-        k3n2   = -stim3 .- dt .* (n2_3 ./ tau2)                  .+     cross3
-        k3I    =  stim3
+        @. n1_s  = n1_rk + k2n1 / 2
+        @. n2_s  = n2_rk + k2n2 / 2
+        @. stim  = dt * a * (I + k2I / 2) * (beta2 * n2_s - alfa7 * n1_s)
+        @. cross = dt * Wcross * n1_s^2
+        @. k3n1  =  stim + dt * (n2_s / tau2 - n1_s / tau1) - 2 * cross
+        @. k3n2  = -stim - dt * (n2_s / tau2)                +     cross
+        @. k3I   =  stim
 
         # === Stage 4 ===
-        n1_4   = n1_rk .+ k3n1;  n2_4 = n2_rk .+ k3n2
-        stim4  = dt .* a .* (I .+ k3I) .* (beta2 .* n2_4 .- alfa7 .* n1_4)
-        cross4 = dt .* Wcross .* n1_4.^2
-        k4n1   =  stim4 .+ dt .* (n2_4 ./ tau2 .- n1_4 ./ tau1) .- 2 .* cross4
-        k4n2   = -stim4 .- dt .* (n2_4 ./ tau2)                  .+     cross4
-        k4I    =  stim4
+        @. n1_s  = n1_rk + k3n1
+        @. n2_s  = n2_rk + k3n2
+        @. stim  = dt * a * (I + k3I) * (beta2 * n2_s - alfa7 * n1_s)
+        @. cross = dt * Wcross * n1_s^2
+        @. k4n1  =  stim + dt * (n2_s / tau2 - n1_s / tau1) - 2 * cross
+        @. k4n2  = -stim - dt * (n2_s / tau2)                +     cross
+        @. k4I   =  stim
 
         # === RK4 update ===
-        n1_rk = n1_rk .+ (k1n1 .+ 2 .* k2n1 .+ 2 .* k3n1 .+ k4n1) ./ 6
-        n2_rk = n2_rk .+ (k1n2 .+ 2 .* k2n2 .+ 2 .* k3n2 .+ k4n2) ./ 6
-        I     = I     .+ (k1I  .+ 2 .* k2I  .+ 2 .* k3I  .+ k4I ) ./ 6
+        @. n1_rk = n1_rk + (k1n1 + 2 * k2n1 + 2 * k3n1 + k4n1) / 6
+        @. n2_rk = n2_rk + (k1n2 + 2 * k2n2 + 2 * k3n2 + k4n2) / 6
+        @. I     = I     + (k1I  + 2 * k2I  + 2 * k3I  + k4I ) / 6
     end
     
     # Clamp numerical negatives

@@ -66,12 +66,24 @@ type must implement:
       For Nd:YAG: N is a plain Matrix.
       For Er:YAG: N is a Tuple (n1::Matrix, n2::Matrix).
 
+Optionally, a topology may also implement:
+
 - extract_inversion_energy(topology, N_initial, N_final, params, config)
       -> Float64   (total energy extracted from gain medium, Joules)
+
+  When present, this value is printed at the end of the simulation alongside
+  the output energy already shown in the plots. When absent, that line is
+  simply omitted from the printed summary.
 
 The cavity_pass! function is called twice per iteration (forward + backward).
 The `iteration` argument is the current main-loop counter (1-based) and is
 used e.g. for the rotating prism angle in the Er:YAG topology.
+
+Loss modulation (Q-switching) is handled transparently by the engine via
+`_effective_loss`. If `config.loss_modulation` is a callable it is applied
+each pass; otherwise the cavity runs fully open. Topologies do not need to
+concern themselves with this — they always receive the already-computed
+scalar `loss_factor` in `cavity_pass!`.
 """
 abstract type ResonatorTopology end
 
@@ -150,8 +162,8 @@ function run_simulation(
         
         if pass_num % config.progress_interval == 0
             energy = sum(power_history) * config.Tres
-            @printf("Pass %3d: t=%.1f ns, P=%.2e W, E=%.3e J\n", 
-                    pass_num, time*1e9, power, energy)
+            @printf("Iteration %4d, pass %4d: t=%.1f ns, P=%.2e W, E=%.3e J\n",
+                    iteration, pass_num, time*1e9, power, energy)
         end
     end
     
@@ -172,10 +184,23 @@ end
 # INTERNAL HELPERS
 # ============================================================================
 
-"""Return the effective (power) loss factor for one pass.
+"""
+    _effective_loss(config, time) -> Float64
 
-If config contains a callable loss_modulation, it is applied as a Q-switch
-transmission. Otherwise the cavity runs fully open (Q_transmission = 1).
+Compute the net power-transmission factor for one cavity pass.
+
+Combines fixed cavity losses with an optional Q-switch:
+  effective_loss = (1 - config.loss) * Q_transmission
+
+`config.loss` is the round-trip fractional power loss (scatter, absorption,
+diffraction, etc.) and is always applied.
+
+`Q_transmission` comes from `config.loss_modulation(time, config)` when that
+field exists and is callable (e.g. a sigmoid ramp for electro-optic Q-switching).
+If the field is absent the cavity is treated as fully open: Q_transmission = 1.
+
+The square root of this value is passed to `cavity_pass!` so that it can be
+applied to the field amplitude (intensity ∝ |E|²).
 """
 function _effective_loss(config, time)
     if haskey(config, :loss_modulation) && isa(config.loss_modulation, Function)
@@ -227,6 +252,10 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
         println("\nPulse duration (2σ): ", @sprintf("%.2f ns", t_width))
     end
     
-    extracted_energy = extract_inversion_energy(topology, N_initial, N_final, params, config)
-    println("Energy extracted from medium: ", @sprintf("%.3e J", extracted_energy))
+    # Print medium extraction energy only when the topology implements it.
+    # (Output energy from the field is already shown in the plots via plot_energy_analysis.)
+    if hasmethod(extract_inversion_energy, typeof.((topology, N_initial, N_final, params, config)))
+        extracted_energy = extract_inversion_energy(topology, N_initial, N_final, params, config)
+        println("Energy extracted from medium: ", @sprintf("%.3e J", extracted_energy))
+    end
 end
