@@ -2,7 +2,7 @@
 
 **Note: The code is still being worked on, and there exists a high probability that various bugs exist, including those that lead to wrong results.**
 
-**However, even original code had some problems, like wrong implrementation in ojac_rk.**
+**However, even original code had some problems, like wrong implementation in ojac_rk.**
 
 A Julia implementation of a laser resonator simulation. This code models the temporal and spatial evolution of laser pulses in a cavity with active gain medium, using Fourier optics for wave propagation.
 
@@ -15,6 +15,7 @@ Note that if you run the code in Vscode, it will need more time for the first ru
 * Julia 1.6 or higher
 * FFTW.jl package for Fast Fourier Transforms
 * Plots.jl package for visualization
+* HDF5.jl package for saving and loading simulation data
 
 **Note:** Due to some bugs and admin rights limitations on company computers (which prevents the installation of some julia packages), the plots can be only correctly displayed inside VS code. Go to Settings (CTRL + ,), write julia plot in search bar and check the Julia: Use Plot Pane option to enable that.
 
@@ -85,6 +86,7 @@ Then run:
 using Pkg
 Pkg.add("FFTW")
 Pkg.add("Plots")  # For visualization
+Pkg.add("HDF5")   # For saving/loading simulation data
 ```
 
 ## File Structure
@@ -93,11 +95,15 @@ Pkg.add("Plots")  # For visualization
 core/
     ├── resonator_engine.jl     # Main simulation engine
     ├── optics.jl               # Optical elements and propagation
-    └── plotting.jl             # Visualization functions
+    ├── plotting.jl             # Visualization functions
+    └── save_data.jl            # HDF5 save/load for simulation data
 examples/
-    └── nd_yag_examples/
-        ├── example_ndyag_qswitch.jl      # Example: Q-switched Nd:YAG
-        └── resonator_ndyag_unstable.jl   # Unstable resonator topology
+    ├── nd_yag_examples/
+    │   ├── example_ndyag_qswitch.jl      # Example: Q-switched Nd:YAG
+    │   └── resonator_ndyag_unstable.jl   # Unstable resonator topology
+    └── er_yag_examples/
+        ├── example_eryag_qswitch.jl      # Example: Q-switched Er:YAG
+        └── resonator_eryag_prism.jl      # Prism resonator topology
 └── README.md                   # This file
 ```
 
@@ -107,8 +113,9 @@ The simulation uses a **separation of concerns** design:
 
 1. **Engine** (`resonator_engine.jl`): Handles time evolution, gain dynamics, and data collection - independent of cavity design
 2. **Optics library** (`optics.jl`): Provides building blocks (mirrors, lenses, etc.) - reusable across any configuration
-3. **Topology** (`resonator_ndyag_unstable.jl`): Defines the specific optical path through the cavity - implements the `ResonatorTopology` interface
-4. **Configuration** (`example_ndyag_qswitch.jl`): Sets all numerical parameters - easy to modify without touching code structure
+3. **Topology** (e.g. `resonator_ndyag_unstable.jl`): Defines the specific optical path through the cavity - implements the `ResonatorTopology` interface
+4. **Configuration** (e.g. `example_ndyag_qswitch.jl`): Sets all numerical parameters - easy to modify without touching code structure
+5. **Data I/O** (`save_data.jl`): Saves and loads simulation results, parameters, and optical elements to/from an HDF5 file
 
 This design makes it easy to:
 
@@ -116,6 +123,7 @@ This design makes it easy to:
 * Reuse the same engine and optics library across all configurations
 * Modify parameters without understanding the simulation internals
 * Add new optical elements without changing existing topologies
+* Save and reload simulation results without re-running the full simulation
 
 ## Analytical Solution Used in the `amplify` Function
 

@@ -9,6 +9,7 @@ The resonator topology is defined in resonator_eryag_prism.jl
 
 include("resonator_eryag_prism.jl")
 include("../../core/plotting.jl")
+include("../../core/save_data.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS
@@ -130,6 +131,9 @@ function main()
 
     # Generate and display plots
     plots = plot_all_results(results, params, config)
+
+    # Save results to HDF5 file
+    save_simulation("eryag_qswitch.h5", params, config, elements, results)
 
     return results
 end

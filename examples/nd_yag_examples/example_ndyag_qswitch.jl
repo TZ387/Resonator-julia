@@ -9,6 +9,7 @@ The resonator topology is defined in resonator_ndyag_unstable.jl
 
 include("resonator_ndyag_unstable.jl")
 include("../../core/plotting.jl")
+include("../../core/save_data.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS
@@ -147,6 +148,9 @@ function main()
 
     # Generate and display plots with explicit config parameter
     plots = plot_all_results(results, params, config)
+
+    # Save results to HDF5 file
+    save_simulation("ndyag_qswitch.h5", params, config, elements, results)
 
     return results
 end
