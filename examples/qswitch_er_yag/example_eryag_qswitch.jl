@@ -87,6 +87,10 @@ function setup_cavity(params::SimParams)
         tau2   = 0.0001,          # Upper level lifetime (s)
         Wcross = 2.5e-22,         # Cross-relaxation (upconversion) coefficient (m³/s)
         
+        # === Rotating Prism ===
+        prism_alpha_start = -5*3*0.2e-3,  # Tilt angle at start of simulation (rad)
+        prism_alpha_end   =  5*3*0.2e-3,  # Tilt angle at end of simulation (rad)
+        
         # === Initial Conditions ===
         initial_inversion = 0.014,  # Initial fractional population in upper level
         

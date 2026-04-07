@@ -184,16 +184,15 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
     N0 = max.(N, 0.0)
     
     # Solve for I_out and N_out
-    if iszero(a) && iszero(b)
+    # Note: a and b share the same base factor (sigma*c0/nrod), so they are
+    # either both zero or both nonzero — degenerate single-coefficient cases
+    # cannot occur independently.
+    if iszero(a)
+        # Both a and b are zero: static system
         I_out, N_out = I0, N0
-    elseif iszero(a)
-        I_out = I0
-        N_out = N0 .* exp.(-b .* I0 .* Ttot)
-    elseif iszero(b)
-        I_out = I0 .* exp.(a .* N0 .* Ttot)
-        N_out = N0
     else
         # General case: conserved quantity C = b*I + a*N
+        # (C ≥ 0 for physical inputs; C = 0 only when both I0 and N0 are zero)
         C = b .* I0 .+ a .* N0
         
         I_out = similar(I0)
@@ -203,8 +202,6 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
                 denom    = b * I0[idx] + (C[idx] - b * I0[idx]) * exp_term
                 denom    = denom + (denom == 0.0) * 1e-300
                 I_out[idx] = C[idx] * I0[idx] / denom
-            elseif I0[idx] > 0.0
-                I_out[idx] = I0[idx] / (1.0 + b * I0[idx] * Ttot)
             else
                 I_out[idx] = 0.0
             end

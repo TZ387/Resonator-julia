@@ -60,17 +60,23 @@ end
 # ROTATING PRISM PHASE
 # ============================================================================
 
-function compute_prism_phase(iteration::Int, params::SimParams)
+function compute_prism_phase(iteration::Int, params::SimParams, config)
     """
     Compute rotating prism phase for the given main-loop iteration.
 
+    The prism tilt angle `alpha` sweeps linearly from `config.prism_alpha_start`
+    to `config.prism_alpha_end` over the course of the simulation. The total
+    number of iterations N_total is derived from the simulation time limits so
+    the sweep stays correct regardless of changes to max_time or max_iterations.
+
     MATLAB equivalent:
         rotirajoca_prizma = razjustiranost((5*count*3*0.4e-3/1269 - 5*3*0.2e-3), 0)
-    where `count` is the outer loop counter (1 … nmax).
-
-    Here `iteration` directly corresponds to MATLAB's `count`.
+    where `count` is the outer loop counter (1 … nmax) and 1269 was the
+    hardcoded iteration count for a specific parameter set.
     """
-    alpha = (5 * iteration * 3 * 0.4e-3 / 1269) - (5 * 3 * 0.2e-3)
+    N_total = min(config.max_iterations, floor(Int, config.max_time / (2 * config.Tres)))
+    alpha   = config.prism_alpha_start +
+              (config.prism_alpha_end - config.prism_alpha_start) * iteration / N_total
     return tilt_phase(alpha, 0.0, params)
 end
 
@@ -183,7 +189,7 @@ function cavity_pass!(
     n1, n2 = N_state
     
     # Rotating prism phase for this iteration
-    prism_phase = compute_prism_phase(iteration, params)
+    prism_phase = compute_prism_phase(iteration, params, config)
     
     # === First beam: Output mirror → rear mirror ===
     E_first = propagate(E_first, elements.prop_d1, elements.filter)
@@ -342,7 +348,9 @@ function validate_config(config)
         :Tres, :Tpal,
         :max_time, :max_iterations, :progress_interval,
         # Er:YAG specific
-        :alfa7, :beta2, :tau1, :tau2, :Wcross
+        :alfa7, :beta2, :tau1, :tau2, :Wcross,
+        # Rotating prism sweep
+        :prism_alpha_start, :prism_alpha_end
     ]
     
     missing_fields = [field for field in required if !haskey(config, field)]
