@@ -34,7 +34,7 @@ function setup_parameters()
     # === Gain Medium Properties (Nd:YAG specific) ===
     sig = 2.8e-23             # Stimulated emission cross-section (m²)
     n0 = 1.38e26              # Nd ion density (ions/m³)
-    Tfluor = 230e-6           # Upper-level lifetime (230 μs)
+    Tfluor = 230e-6           # Upper-level lifetime
     gamma = 1.0                 # Quantum efficiency (assumed 1)
     
     return SimParams(n, interval, delta, lam, k, sig, c0, n0, h, Tfluor, gamma)
@@ -84,19 +84,19 @@ function setup_cavity(params::SimParams)
         # === Geometry ===
         d1 = 0.08,                # Output mirror → gain medium (m)
         d2 = 0.45,                # Gain medium exit → rear mirror (m)
-        dpal = 0.127,             # Gain medium length (127 mm)
+        dpal = 0.127,             # Gain medium length (m)
         nrod = 1.82,              # YAG refractive index
-        r_rod = 0.005,            # Rod aperture radius (5 mm)
+        r_rod = 0.005,            # Rod aperture radius (m)
         
         # === Mirror Curvatures ===
         R_rear = 7.0,             # Rear mirror radius (m, positive = concave)
         R_out = -2.8,             # Output mirror radius (m, negative = convex)
         
         # === Gaussian Output Coupling Profile ===
-        R0_gauss = 0.13,          # Center reflectivity (13%)
-        R_edge_gauss = 0.0,       # Edge reflectivity (0% = no peripheral reflection)
-        w_gauss = 0.0031,         # Gaussian beam waist (3.1 mm)
-        gauss_order = 3,          # Super-Gaussian order (3 = smooth profile)
+        R0_gauss = 0.13,          # Center reflectivity
+        R_edge_gauss = 0.0,       # Edge reflectivity 
+        w_gauss = 0.0031,         # Gaussian beam waist (m)
+        gauss_order = 3,          # Super-Gaussian order
         gauss_x_offset = 0.0,     # Horizontal offset of Gaussian center (m)
         gauss_y_offset = 0.0,     # Vertical offset of Gaussian center (m)
         

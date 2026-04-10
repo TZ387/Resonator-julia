@@ -5,7 +5,7 @@ Laser Resonator Simulation Engine (Unstable & Stable)
 
 Topology-agnostic simulation engine using angular spectrum propagation method.
 Primarily designed for unstable resonators where ABCD formalism is insufficient,
-but can also simulate stable resonators when diffraction effects are important.
+but can also simulate stable resonators.
 
 For simple stable resonators without significant diffraction, consider using
 faster ABCD matrix methods instead.

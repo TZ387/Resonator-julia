@@ -1,9 +1,7 @@
 # resonator_ndyag_unstable.jl
 
 """
-Unstable Resonator Topology - Nd:YAG Configuration
-
-Simplified to use a single optical path function with swapped arguments.
+Unstable Resonator Topology - qswitch Nd:YAG Configuration
 """
 
 include("../../core/resonator_engine.jl")
@@ -53,13 +51,6 @@ end
 function build_elements(config, params::SimParams)
     """
     Construct all optical elements for this resonator topology.
-    
-    Required config fields:
-    - Geometry: d1, d2, dpal, nrod, r_rod
-    - Mirrors: R_rear, R_out
-    - Output coupling: R0_gauss, R_edge_gauss, w_gauss, gauss_order, 
-                       gauss_x_offset, gauss_y_offset, f_out_lens
-    - Lenses: f_rod
     """
     
     elements = (
@@ -114,9 +105,6 @@ function cavity_pass!(
     
     E_first:  Output mirror → d1 → rod (amplified) → d2 → rear mirror
     E_second: Rear mirror → d2 → rod (amplified) → d1 → output coupling
-    
-    Forward pass:  cavity_pass!(topology, E_cw, E_ccw, ...)
-    Backward pass: cavity_pass!(topology, E_ccw, E_cw, ...)
     """
     
     # === First beam: Output mirror → rear mirror ===

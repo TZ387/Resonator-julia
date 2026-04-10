@@ -25,8 +25,6 @@ using .Main: spatial_moment, angular_moment
 function plot_power_vs_time(results, config)
     """
     Plot output power vs time and loss modulation
-    
-    Figure 2 from MATLAB code
     """
     
     plt = plot(layout=(2,1), size=(800, 600))
@@ -55,8 +53,6 @@ end
 function plot_beam_profiles(results, params)
     """
     Plot near-field and far-field intensity profiles
-    
-    Figure 3 from MATLAB code
     """
     
     # Calculate beam parameters using refactored functions
@@ -93,8 +89,6 @@ end
 function plot_beam_cross_sections(results, params)
     """
     Plot 1D cross-sections through the center of NF and FF profiles
-    
-    Figure 11-12 from MATLAB code
     """
     
     n = size(results.intensity_NF, 1)
@@ -128,8 +122,6 @@ end
 function plot_3d_profile(results, params; field=:NF)
     """
     Create 3D surface plot of beam profile
-    
-    Figure 11 from MATLAB code
     """
     
     profile = field == :NF ? results.intensity_NF : fftshift(results.intensity_FF)

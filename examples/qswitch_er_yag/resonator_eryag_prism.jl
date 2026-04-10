@@ -26,8 +26,6 @@ function initialize_gain_medium(::PrismEr_YAGTopology, params::SimParams, config
     upper (n2) level populations.
 
     Returns N = (n1, n2) and N_initial = (n1_copy, n2_copy).
-    The engine stores N_initial for later energy bookkeeping and passes the
-    mutable N into cavity_pass! every round.
     """
     n2_init   = params.n0 * config.initial_inversion .* elements.gain_aperture
     n1_init   = zeros(params.n, params.n)
@@ -68,11 +66,6 @@ function compute_prism_phase(iteration::Int, params::SimParams, config)
     to `config.prism_alpha_end` over the course of the simulation. The total
     number of iterations N_total is derived from the simulation time limits so
     the sweep stays correct regardless of changes to max_time or max_iterations.
-
-    MATLAB equivalent:
-        rotirajoca_prizma = razjustiranost((5*count*3*0.4e-3/1269 - 5*3*0.2e-3), 0)
-    where `count` is the outer loop counter (1 … nmax) and 1269 was the
-    hardcoded iteration count for a specific parameter set.
     """
     N_total = min(config.max_iterations, floor(Int, config.max_time / (2 * config.Tres)))
     alpha   = config.prism_alpha_start +
@@ -87,14 +80,6 @@ end
 function build_elements(config, params::SimParams)
     """
     Construct all optical elements for Er:YAG prism resonator.
-    
-    Required config fields:
-    - Geometry: d1, d2, dpal, nrod, r_rod
-    - Mirrors: R_rear, R_out
-    - Output coupling: R0_gauss, R_edge_gauss, w_gauss, gauss_order, 
-                       gauss_x_offset, gauss_y_offset, f_out_lens
-    - Lenses: f_rod
-    - Er:YAG specific: alfa7, beta2, tau1, tau2, Wcross
     """
     
     elements = (
@@ -242,8 +227,6 @@ function amplify_eryag(n1, n2, E, aperture_mask, params::SimParams, config,
         dn2/dt = -sig*c*phi*(beta2*n2 - alfa7*n1) - n2/tau2            +   Wcross*n1^2
         dphi/dt =  sig*c*phi*(beta2*n2 - alfa7*n1)
 
-    Cross-relaxation (upconversion): two n1 ions → one promoted to n2
-        (factor 2 in dn1, factor 1 in dn2)
     """
     
     alfa7  = config.alfa7

@@ -34,7 +34,7 @@ function setup_parameters()
     # === Gain Medium Properties (Er:YAG specific) ===
     sig    = 4.6e-24           # Stimulated emission cross-section (m²)
     n0     = 1.38e26           # Er ion density (ions/m³)
-    Tfluor = 100e-6            # Upper-level lifetime (100 μs)
+    Tfluor = 100e-6            # Upper-level lifetime 
     # Er:YAG effective quantum efficiency: gamma = 1 + alfa7/beta2 = 1 + 0.04/0.2 = 1.2
     gamma  = 1.2
     
@@ -61,18 +61,18 @@ function setup_cavity(params::SimParams)
         # === Geometry ===
         d1   = 0.0324,            # Output mirror → gain medium (m)
         d2   = 0.07,              # Gain medium exit → rear mirror (m)
-        dpal = 0.090,             # Gain medium length (90 mm)
+        dpal = 0.090,             # Gain medium length (m)
         nrod = 1.82,              # YAG refractive index
-        r_rod = 0.002,            # Rod aperture radius (2 mm)
+        r_rod = 0.002,            # Rod aperture radius (m)
         
         # === Mirror Curvatures ===
-        R_rear = 1.26,            # Rear mirror radius (m, concave)
-        R_out  = -10000.0,        # Output mirror (m, nearly flat)
+        R_rear = 1.26,            # Rear mirror radius (m)
+        R_out  = -10000.0,        # Output mirror (m)
         
         # === Gaussian Output Coupling Profile ===
-        R0_gauss      = 0.86,     # Centre reflectivity (86%)
-        R_edge_gauss  = 0.0,      # Edge reflectivity (0%)
-        w_gauss       = 0.1,      # Gaussian beam waist (100 mm – essentially flat)
+        R0_gauss      = 0.86,     # Centre reflectivity 
+        R_edge_gauss  = 0.0,      # Edge reflectivity 
+        w_gauss       = 0.1,      # Gaussian beam waist (m)
         gauss_order   = 5,        # Super-Gaussian order
         gauss_x_offset = 0.0,     # Horizontal offset (m)
         gauss_y_offset = 0.0,     # Vertical offset (m)
