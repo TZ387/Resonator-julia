@@ -20,13 +20,15 @@ Note that if you run the code in Vscode, it will need more time for the first ru
 Simulation results are stored in `.h5` files using `HDF5.jl`. This format is efficient, portable, and well-suited for large numerical datasets. The data structure is similar to what you would see in the MATLAB workspace, making it intuitive to explore.
 
 You can inspect these files using tools such as **HDFView**:
-- https://www.hdfgroup.org/download-hdfview/
+
+- <https://www.hdfgroup.org/download-hdfview/>
 
 ### Notes on Visualization
 
-Due to some bugs and admin rights limitations on company computers (which prevents the installation of alternative plotting packages), the plots can be only correctly displayed inside VS code. 
+Due to some bugs and admin rights limitations on company computers (which prevents the installation of alternative plotting packages), the plots can be only correctly displayed inside VS code.
 
 To ensure proper display:
+
 1. Open Settings (`Ctrl + ,`)
 2. Search for: `julia plot`
 3. Enable: **Julia: Use Plot Pane**
@@ -37,7 +39,7 @@ To ensure proper display:
 
 Julia now uses **juliaup**. This is the official installation method.
 
-1. Visit https://julialang.org/downloads/
+1. Visit <https://julialang.org/downloads/>
 2. Under **Windows**, choose **MSIX App Installer** or **Microsoft Store** option.
 3. Install Julia.
 4. Verify installation in **PowerShell** or **Windows Terminal**:
@@ -90,7 +92,7 @@ C:\Users\YOURNAME\AppData\Local\Programs\julia\juliaup\bin\julia.exe
 
 Start the Julia REPL in VS Code:
 
-* `Ctrl+Shift+P` → **Julia: Start REPL**
+- `Ctrl+Shift+P` → **Julia: Start REPL**
 
 Then run:
 
@@ -132,11 +134,11 @@ The simulation uses a **separation of concerns** design:
 
 This design makes it easy to:
 
-* Simulate different resonator types by writing new topology files
-* Reuse the same engine and optics library across all configurations
-* Modify parameters without understanding the simulation internals
-* Add new optical elements without changing existing topologies
-* Save and reload simulation results without re-running the full simulation
+- Simulate different resonator types by writing new topology files
+- Reuse the same engine and optics library across all configurations
+- Modify parameters without understanding the simulation internals
+- Add new optical elements without changing existing topologies
+- Save and reload simulation results without re-running the full simulation
 
 ## Rotating Prism (Er:YAG Topology)
 
