@@ -7,9 +7,6 @@ Er:YAG uses a rotating prism for beam steering and supports
 3-level gain medium dynamics with cross-relaxation.
 """
 
-include("../../src/resonator_engine.jl")
-include("../../src/optics.jl")
-
 # ============================================================================
 # TOPOLOGY DEFINITION
 # ============================================================================

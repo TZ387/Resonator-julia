@@ -4,9 +4,6 @@
 Unstable Resonator Topology - qswitch Nd:YAG Configuration
 """
 
-include("../../src/resonator_engine.jl")
-include("../../src/optics.jl")
-
 # ============================================================================
 # TOPOLOGY DEFINITION
 # ============================================================================

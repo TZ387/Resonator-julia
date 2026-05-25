@@ -1,6 +1,10 @@
-name = "Resonator-julia"
+name = "ResonatorJulia"
 uuid = "1dcdcaac-3aab-42ae-9aae-592bf7e4fba6"
 version = "0.1.0"
 authors = ["Tilen Žel <tilen.zel@fotona.com>"]
+
+
+[compat]
+julia = "1.9"
 
 [deps]

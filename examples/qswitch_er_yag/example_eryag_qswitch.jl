@@ -7,9 +7,9 @@ User configuration file - contains only parameters, no topology definition.
 The resonator topology is defined in resonator_eryag_prism.jl
 """
 
+using ResonatorJulia
+
 include("resonator_eryag_prism.jl")
-include("../../src/plotting.jl")
-include("../../src/save_data.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS

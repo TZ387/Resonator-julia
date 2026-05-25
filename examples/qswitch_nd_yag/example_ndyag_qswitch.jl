@@ -7,9 +7,9 @@ User configuration file - contains only parameters, no topology definition.
 The resonator topology is defined in resonator_ndyag_unstable.jl
 """
 
+using ResonatorJulia
+
 include("resonator_ndyag_unstable.jl")
-include("../../src/plotting.jl")
-include("../../src/save_data.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS
