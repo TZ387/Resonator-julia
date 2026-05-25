@@ -8,8 +8,8 @@ The resonator topology is defined in resonator_ndyag_unstable.jl
 """
 
 include("resonator_ndyag_unstable.jl")
-include("../../core/plotting.jl")
-include("../../core/save_data.jl")
+include("../../src/plotting.jl")
+include("../../src/save_data.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS

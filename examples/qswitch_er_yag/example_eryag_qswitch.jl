@@ -8,8 +8,8 @@ The resonator topology is defined in resonator_eryag_prism.jl
 """
 
 include("resonator_eryag_prism.jl")
-include("../../core/plotting.jl")
-include("../../core/save_data.jl")
+include("../../src/plotting.jl")
+include("../../src/save_data.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS
