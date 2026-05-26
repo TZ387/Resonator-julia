@@ -1,4 +1,4 @@
-# resonator_engine.jl
+# src/resonator_engine.jl
 
 """
 Laser Resonator Simulation Engine (Unstable & Stable)
@@ -13,9 +13,8 @@ faster ABCD matrix methods instead.
 
 using FFTW, Printf
 
-# Import beam analysis functions from optics.jl
-include("optics.jl")
-using .Main: spatial_moment, angular_moment
+# spatial_moment and angular_moment are defined in optics.jl, which is
+# included before this file by ResonatorJulia.jl — no include or using needed.
 
 # ============================================================================
 # PARAMETER STRUCTURE
@@ -104,7 +103,7 @@ function run_simulation(
     E_ccw = zeros(ComplexF64, params.n, params.n)
     
     # Initialize gain medium via topology dispatch
-    N, N_initial = initialize_gain_medium(topology, params, config, elements)
+    N, N_initial = Main.initialize_gain_medium(topology, params, config, elements)
     
     # Initialize recording arrays
     power_history = Float64[]
@@ -128,7 +127,7 @@ function run_simulation(
         
         effective_loss = _effective_loss(config, time)
         # Forward: E_cw goes first, E_ccw goes second
-        E_cw, E_ccw, N, E_out = cavity_pass!(
+        E_cw, E_ccw, N, E_out = Main.cavity_pass!(
             topology, E_cw, E_ccw, N, elements, sqrt(effective_loss), params, config, iteration)
         
         I_out = abs2.(E_out) .* normalization
@@ -147,7 +146,7 @@ function run_simulation(
         
         effective_loss = _effective_loss(config, time)
         # Backward: E_ccw goes first, E_cw goes second (swapped arguments)
-        E_ccw, E_cw, N, E_out = cavity_pass!(
+        E_ccw, E_cw, N, E_out = Main.cavity_pass!(
             topology, E_ccw, E_cw, N, elements, sqrt(effective_loss), params, config, iteration)
         
         I_out = abs2.(E_out) .* normalization
@@ -254,8 +253,8 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
     
     # Print medium extraction energy only when the topology implements it.
     # (Output energy from the field is already shown in the plots via plot_energy_analysis.)
-    if hasmethod(extract_inversion_energy, typeof.((topology, N_initial, N_final, params, config)))
-        extracted_energy = extract_inversion_energy(topology, N_initial, N_final, params, config)
+    if hasmethod(Main.extract_inversion_energy, typeof.((topology, N_initial, N_final, params, config)))
+        extracted_energy = Main.extract_inversion_energy(topology, N_initial, N_final, params, config)
         println("Energy extracted from medium: ", @sprintf("%.3e J", extracted_energy))
     end
 end

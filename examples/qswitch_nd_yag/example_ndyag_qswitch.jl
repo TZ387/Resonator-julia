@@ -156,4 +156,4 @@ function main()
 end
     
 # Run the main function
-results = main();
+results = Base.invokelatest(main);

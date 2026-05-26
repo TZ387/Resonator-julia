@@ -1,4 +1,4 @@
-# plotting.jl
+# src/plotting.jl
 
 """
 Plotting functionality for laser resonator simulations
@@ -14,9 +14,8 @@ Provides visualization of:
 using Plots, FFTW
 gr()  # set GR backend
 
-# Import beam analysis functions from optics.jl
-include("optics.jl")
-using .Main: spatial_moment, angular_moment
+# spatial_moment and angular_moment are defined in optics.jl, which is
+# included before this file by ResonatorJulia.jl — no include or using needed.
 
 # ============================================================================
 # MAIN PLOTTING FUNCTIONS
@@ -193,8 +192,6 @@ function plot_far_field_3d(results, params)
     return plt
 end
 
-
-
 function plot_all_results(results, params, config, filepath="")
     """
     Generate all main plots for simulation results
@@ -249,11 +246,3 @@ function plot_all_results(results, params, config, filepath="")
     return (power=p1, energy=p2, profiles=p3, cross_sections=p4, 
             profile_3d_nf=p5, profile_3d_ff=p6)
 end
-
-# ============================================================================
-# EXPORT
-# ============================================================================
-
-export plot_power_vs_time, plot_beam_profiles, plot_beam_cross_sections
-export plot_3d_profile, plot_far_field_3d, plot_energy_analysis
-export plot_all_results

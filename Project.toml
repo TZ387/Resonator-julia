@@ -1,0 +1,18 @@
+name = "ResonatorJulia"
+uuid = "1dcdcaac-3aab-42ae-9aae-592bf7e4fba6"
+version = "0.1.0"
+authors = ["Tilen Žel <tilen.zel@fotona.com>"]
+
+[deps]
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+HDF5 = "f67ccb44-e63f-5c2f-98bd-6dc0ccc4ba2f"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+
+[compat]
+FFTW = "1.10.0"
+HDF5 = "0.17.3"
+LinearAlgebra = "1.12.0"
+Plots = "1.41.6"
+Printf = "1.11.0"

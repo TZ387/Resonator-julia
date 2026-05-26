@@ -1,4 +1,4 @@
-# optics.jl
+# src/optics.jl
 
 """
 Optical Elements and Wave Propagation
@@ -387,17 +387,3 @@ function freq_grid(params)
     o = 1:n
     return -1/(2*params.delta) .+ (1/(n*params.delta)) .* o
 end
-
-# ============================================================================
-# EXPORTS (for when this is converted to a proper module)
-# ============================================================================
-
-# Export commonly used functions
-export propagate, phase_propagator, angular_filter
-export curved_mirror_phase, gaussian_mirror_reflection
-export lens_phase, cylindrical_lens_phase
-export aperture, hard_aperture, sectored_aperture
-export tilt_phase
-export spatial_moment, angular_moment
-export coord_grid, freq_grid
-export resonator_ray_propagation
