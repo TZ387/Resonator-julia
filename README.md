@@ -4,9 +4,9 @@
 
 A laser resonator simulation written in Julia programming language. This code models the temporal and spatial evolution of laser pulses in a cavity with active gain medium, using Fourier optics for wave propagation. The theoretical model for the code is described in doctoral dissertations of Marko Marinček, Janez Žabkar and Dejan Škrabelj.
 
-To run the code, simply run one of examples, such as example_ndyag_qswitch.jl. The necessary condition for this is of course to have Julia and necessary packages installed.
+To run the code, simply run one of the examples, such as `example_ndyag_qswitch.jl`. The necessary condition for this is of course to have Julia and the necessary packages installed.
 
-Note that if you run the code in Vscode, it will need more time for the first run, as the REPL (Read Evaluate Print Loop) needs to be loaded. Keep REPL loaded in each sucessive run to avoid this load-up time.
+Note that if you run the code in VS Code, it will need more time for the first run, as the REPL (Read Evaluate Print Loop) needs to be loaded. Keep the REPL loaded in each successive run to avoid this load-up time.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ You can inspect these files using tools such as **HDFView**:
 
 ### Notes on Visualization
 
-Due to some bugs and admin rights limitations on company computers (which prevents the installation of alternative plotting packages), the plots can be only correctly displayed inside VS code.
+Due to some bugs and admin rights limitations on company computers (which prevents the installation of alternative plotting packages), the plots can be only correctly displayed inside VS Code.
 
 To ensure proper display:
 
@@ -82,44 +82,61 @@ If detection fails:
 3. Search **"Julia: Executable Path"**
 4. Set it to something like:
 
-```Powershell
+```powershell
 C:\Users\YOURNAME\AppData\Local\Programs\julia\juliaup\bin\julia.exe
 ```
 
 ---
 
-### **5. Set up the necessary packages**
+### **5. Set up the package**
 
-Start the Julia REPL in VS Code:
+Since ResonatorJulia is a proper Julia package, all dependencies are declared in `Project.toml` and do not need to be installed manually. Start the Julia REPL in VS Code:
 
 - `Ctrl+Shift+P` → **Julia: Start REPL**
 
-Then run:
+Then activate and instantiate the package environment from the repository root:
 
 ```julia
 using Pkg
-Pkg.add("FFTW")
-Pkg.add("Plots")  # For visualization
-Pkg.add("HDF5")   # For saving/loading simulation data
+Pkg.activate(".")   # activate the ResonatorJulia environment
+Pkg.instantiate()   # download and install all declared dependencies
 ```
+
+This only needs to be done once. On subsequent sessions, `Pkg.activate(".")` is sufficient.
+
+---
+
+### **6. Running an example**
+
+With the package environment active, run an example directly from the REPL:
+
+```julia
+include("examples/qswitch_nd_yag/example_ndyag_qswitch.jl")
+```
+
+Or open the example file in VS Code and execute it with `Alt+Enter` (line by line) or `Ctrl+Shift+P` → **Julia: Run File**.
 
 ## File Structure
 
-```filesystem
-core/
-    ├── resonator_engine.jl     # Main simulation engine
-    ├── optics.jl               # Utility functions
-    ├── plotting.jl             # Plotting functions
-    └── save_data.jl            # HDF5 file save/load
-examples/
+```
+ResonatorJulia/
+├── Project.toml                        # Package metadata and dependencies
+├── Manifest.toml                       # Exact resolved dependency versions (auto-generated)
+├── README.md                           # Instructions
+├── .gitignore
+├── src/
+│   ├── ResonatorJulia.jl               # Package entry point and exports
+│   ├── resonator_engine.jl             # Main simulation engine
+│   ├── optics.jl                       # Utility functions
+│   ├── plotting.jl                     # Plotting functions
+│   └── save_data.jl                    # HDF5 file save/load
+└── examples/
     ├── qswitch_nd_yag/
-    │   ├── example_ndyag_qswitch.jl  # Q-switch ND:Yag    
-    │   └── resonator_ndyag_unstable.jl  
+    │   ├── example_ndyag_qswitch.jl    # Q-switch Nd:YAG example
+    │   └── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology
     └── qswitch_er_yag/
-        ├── example_eryag_qswitch.jl  # Q-switch Er:YAG    
-        └── resonator_eryag_prism.jl      
-└── README.md    # Instructions
-└──.gitignore              
+        ├── example_eryag_qswitch.jl    # Q-switch Er:YAG example
+        └── resonator_eryag_prism.jl    # Er:YAG rotating prism topology
 ```
 
 ## Architecture Overview
