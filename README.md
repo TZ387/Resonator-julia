@@ -108,13 +108,7 @@ This only needs to be done once. On subsequent sessions, `Pkg.activate(".")` is 
 
 ### **6. Running an example**
 
-With the package environment active, run an example directly from the REPL:
-
-```julia
-include("examples/qswitch_nd_yag/example_ndyag_qswitch.jl")
-```
-
-Or open the example file in VS Code and execute it with `Alt+Enter` (line by line) or `Ctrl+Shift+P` → **Julia: Run File**.
+With the package environment active, choose an example file and run it directly.
 
 ## File Structure
 
