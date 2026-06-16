@@ -6,4 +6,5 @@ temp.md
 /images
 /results
 
-prompt.txt
+*.txt
+*matjaz*
