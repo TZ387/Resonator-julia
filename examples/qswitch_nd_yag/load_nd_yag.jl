@@ -60,6 +60,5 @@ function _build_filename(base::String, overrides::NamedTuple; ext=".h5")
         return base * ext
     end
     suffix = join(["$(k)_$(v)" for (k, v) in pairs(overrides)], "__")
-    suffix = replace(suffix, "." => "p")
     return base * "__" * suffix * ext
 end
