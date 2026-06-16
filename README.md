@@ -6,7 +6,7 @@ A laser resonator simulation written in Julia programming language. This code mo
 
 To run the code, simply run one of the examples, such as `example_ndyag_qswitch.jl`. The necessary condition for this is of course to have Julia and the necessary packages installed.
 
-Note that if you run the code in VS Code, it will need more time for the first run, as the REPL (Read Evaluate Print Loop) needs to be loaded. Keep the REPL loaded in each successive run to avoid this load-up time.
+Note that when you run the code, it will need more time for the first run, as the REPL (Read Evaluate Print Loop) needs to be loaded. Keep the REPL loaded in each successive run to avoid this load-up time.
 
 ## Requirements
 
@@ -14,6 +14,8 @@ Note that if you run the code in VS Code, it will need more time for the first r
 - `FFTW.jl` – Fast Fourier Transforms  
 - `Plots.jl` – visualization  
 - `HDF5.jl` – saving and loading simulation data in `.h5` format  
+
+You can see how to set up the package in chapter "5. Set up the package" below.
 
 ### HDF5 Data Handling
 
@@ -25,7 +27,7 @@ You can inspect these files using tools such as **HDFView**:
 
 ### Notes on Visualization
 
-Due to some bugs and admin rights limitations on company computers (which prevents the installation of alternative plotting packages), the plots can be only correctly displayed inside VS Code.
+Due to some bugs and admin rights limitations on company computers (which prevents the installation of alternative plotting packages), the plots can be only correctly displayed *inside* editor when using VS Code.
 
 To ensure proper display:
 
@@ -33,7 +35,7 @@ To ensure proper display:
 2. Search for: `julia plot`
 3. Enable: **Julia: Use Plot Pane**
 
-## How to Install Julia on VS Code (Windows)
+## How to set up the package in VS Code (Windows, but similar for Ubuntu)
 
 ### **1. Install Julia using juliaup (recommended)**
 
@@ -102,7 +104,7 @@ Pkg.activate(".")   # activate the ResonatorJulia environment
 Pkg.instantiate()   # download and install all declared dependencies
 ```
 
-This only needs to be done once. On subsequent sessions, `Pkg.activate(".")` is sufficient.
+This only needs to be done once.
 
 ---
 
@@ -142,6 +144,7 @@ The simulation uses a **separation of concerns** design:
 3. **Topology** (e.g. `resonator_ndyag_unstable.jl`): Defines the specific optical path through the cavity - implements the `ResonatorTopology` interface
 4. **Configuration** (e.g. `example_ndyag_qswitch.jl`): Sets all numerical parameters - easy to modify without touching code structure
 5. **Data I/O** (`save_data.jl`): Saves and loads simulation results, parameters, and optical elements to/from an HDF5 file
+6. **Plotting** (`plotting.jl`): Defines the functions for plotting different graphs.
 
 This design makes it easy to:
 
