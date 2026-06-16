@@ -1,159 +1,126 @@
 # example_ndyag_qswitch.jl
-
-"""
-Example: Q-Switched Nd:YAG Laser
-
-User configuration file - contains only parameters, no topology definition.
-The resonator topology is defined in resonator_ndyag_unstable.jl
-"""
+# Q-Switched Nd:YAG laser — user configuration file.
+# Edit the parameters below, then run the file or call run_sweep(...).
 
 using ResonatorJulia
-
 include("resonator_ndyag_unstable.jl")
+include("load_nd_yag.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS
 # ============================================================================
 
-function setup_parameters()
-    """Define universal simulation parameters (grid, wavelength, constants)"""
-    
-    # === Spatial Grid ===
-    n = 2^8                    # 256×256 grid
-    interval = 0.018           # 18 mm
-    delta = interval / (n - 1)
-    
-    # === Wavelength ===
-    lam = 1.064e-6            # Nd:YAG wavelength
-    k = 2π / lam
-    
-    # === Physical Constants ===
-    c0 = 3e8
-    h = 6.62e-34
-    
-    # === Gain Medium Properties (Nd:YAG specific) ===
-    sig = 2.8e-23             # Stimulated emission cross-section (m²)
-    n0 = 1.38e26              # Nd ion density (ions/m³)
-    Tfluor = 230e-6           # Upper-level lifetime
-    gamma = 1.0                 # Quantum efficiency (assumed 1)
-    
-    return SimParams(n, interval, delta, lam, k, sig, c0, n0, h, Tfluor, gamma)
+function setup_parameters(; overrides...)
+    n        = 2^8                  # grid points (256×256)
+    interval = 0.018                # grid width (m)
+    delta    = interval / (n - 1)
+
+    lam = 1.064e-6                  # wavelength (m)
+    k   = 2π / lam
+
+    c0     = 3e8
+    h      = 6.62e-34
+    sig    = 2.8e-23                # stimulated emission cross-section (m²)
+    n0     = 1.38e26                # Nd ion density (ions/m³)
+    Tfluor = 230e-6                 # upper-level lifetime (s)
+    gamma  = 1.0                    # quantum efficiency
+
+    base   = (n=n, interval=interval, delta=delta, lam=lam, k=k,
+              sig=sig, c0=c0, n0=n0, h=h, Tfluor=Tfluor, gamma=gamma)
+    merged = merge(base, NamedTuple(overrides))
+
+    return SimParams(merged.n, merged.interval, merged.delta, merged.lam,
+                     merged.k, merged.sig, merged.c0, merged.n0, merged.h,
+                     merged.Tfluor, merged.gamma)
 end
 
 # ============================================================================
-# LOSS MODULATION (Q-SWITCH)
+# Q-SWITCH LOSS MODULATION
 # ============================================================================
 
+function setup_qswitch(; overrides...)
+    base = (Qt0=50e-9, Qdt=15e-9, Qtrans0=0.01, Qtrans1=1.0)
+    return merge(base, NamedTuple(overrides))
+end
+
 function qswitch_loss_modulation(t, config)
-    """
-    Sigmoid-shaped Q-switch opening for pulsed operation
-    
-    Q-switch parameters are encapsulated within this function.
-    Transmission rises from 1% to 100% around 50 ns.
-    """
-    Qt0 = 50e-9               # Q-switch opens at 50 ns
-    Qdt = 15e-9               # Transition duration (10% → 90%)
-    Qtrans0 = 0.01            # Initial transmission (1%, high loss)
-    Qtrans1 = 1.0             # Final transmission (100%, low loss)
-    Qpart = Qdt / (log(9) - log(1/9))  # Sigmoid steepness
-    
-    sigmoid = 1 / (1 + exp((t - Qt0) / Qpart))
-    return Qtrans0 - (Qtrans0 - Qtrans1) * (1 - sigmoid)
+    p       = config.qswitch
+    Qpart   = p.Qdt / (log(9) - log(1/9))
+    sigmoid = 1 / (1 + exp((t - p.Qt0) / Qpart))
+    return p.Qtrans0 - (p.Qtrans0 - p.Qtrans1) * (1 - sigmoid)
 end
 
 # ============================================================================
 # RESONATOR CONFIGURATION
 # ============================================================================
 
-function setup_cavity(params::SimParams)
-    """
-    Define all resonator parameters for the unstable Nd:YAG topology.
-    
-    This configuration is specific to this example but topology-independent.
-    A different resonator type would use a different topology file.
-    """
-    
-    # First pass: define base parameters
+function setup_cavity(params::SimParams; overrides...)
     base_config = (
-        # === Cavity Losses ===
-        loss = 0.05,              # Cavity loss per pass
-        
-        # === Loss Modulation Function ===
-        loss_modulation = qswitch_loss_modulation,  # Q-switch function
-        
-        # === Geometry ===
-        d1 = 0.08,                # Output mirror → gain medium (m)
-        d2 = 0.45,                # Gain medium exit → rear mirror (m)
-        dpal = 0.127,             # Gain medium length (m)
-        nrod = 1.82,              # YAG refractive index
-        r_rod = 0.005,            # Rod aperture radius (m)
-        
-        # === Mirror Curvatures ===
-        R_rear = 7.0,             # Rear mirror radius (m, positive = concave)
-        R_out = -2.8,             # Output mirror radius (m, negative = convex)
-        
-        # === Gaussian Output Coupling Profile ===
-        R0_gauss = 0.13,          # Center reflectivity
-        R_edge_gauss = 0.0,       # Edge reflectivity 
-        w_gauss = 0.0031,         # Gaussian beam waist (m)
-        gauss_order = 3,          # Super-Gaussian order
-        gauss_x_offset = 0.0,     # Horizontal offset of Gaussian center (m)
-        gauss_y_offset = 0.0,     # Vertical offset of Gaussian center (m)
-        
-        # === Lenses ===
-        f_rod = 65.0,             # Thermal lens focal length (m)
-        
-        # === Initial Conditions ===
-        initial_inversion = 0.0107, # Initial population inversion 
-        
-        # === Simulation Settings ===
-        max_time = 150e-9,        # Maximum simulation time
-        max_iterations = 250,     # Maximum cavity passes
-        progress_interval = 20    # Print progress every N passes
+        loss             = 0.05,              # cavity round-trip loss
+        loss_modulation = qswitch_loss_modulation,
+
+        # geometry
+        d1   = 0.08,                          # output mirror → gain medium (m)
+        d2   = 0.45,                          # gain medium exit → rear mirror (m)
+        dpal = 0.127,                         # gain medium length (m)
+        nrod = 1.82,                          # YAG refractive index
+        r_rod = 0.005,                        # rod aperture radius (m)
+
+        # mirror curvatures
+        R_rear = 7.0,                         # rear mirror ROC (m, concave +)
+        R_out  = -2.8,                        # output mirror ROC (m, convex −)
+
+        # Gaussian output coupling
+        R0_gauss      = 0.13,
+        R_edge_gauss  = 0.0,
+        w_gauss       = 0.0031,               # beam waist (m)
+        gauss_order   = 3,
+        gauss_x_offset = 0.0,
+        gauss_y_offset = 0.0,
+
+        f_rod = 65.0,                         # thermal lens focal length (m)
+
+        initial_inversion = 0.0107,           # initial population inversion
+
+        max_time          = 150e-9,           # simulation end time (s)
+        max_iterations    = 250,              # maximum cavity passes
+        progress_interval = 20,              # print progress every N passes
     )
-    
-    # Second pass: add derived parameters
+
+    base_config = merge(base_config, NamedTuple(overrides))
+    # Now overrides are applied, so setup_qswitch picks up Qt0 etc. correctly
+    base_config = merge(base_config, (qswitch = setup_qswitch(; overrides...),))
+
     config = merge(base_config, (
-        # Output lens: -2*R_out
-        f_out_lens = -2*base_config.R_out,         
-        # === Timing (derived from geometry) ===
+        f_out_lens = -2 * base_config.R_out,
         Tres = (base_config.d1 + base_config.dpal * base_config.nrod + base_config.d2) / params.c0,
         Tpal = base_config.nrod * base_config.dpal / params.c0,
     ))
-    
-    # Validate configuration
+
     validate_config(config)
-    
-    # Build elements using topology-specific function
     elements = build_elements(config, params)
-    
     return config, elements
 end
 
 # ============================================================================
-# MAIN EXECUTION
+# ENTRY POINT
 # ============================================================================
-function main()
-    println("\n" * "="^60)
-    println("Q-Switched Nd:YAG Unstable Resonator")
-    println("="^60)
 
-    # Setup
-    params = setup_parameters()
-    config, elements = setup_cavity(params)
-    topology = UnstableNdYAGTopology()
+# The definitions for main and run_sweep are in load_nd_yag.jl, which is included at the top of this file.
 
-    # Run simulation with topology
-    results = run_simulation(params, config, elements, topology)
+# Single default run:
+# results = Base.invokelatest(main);
 
-    # Generate and display plots with explicit config parameter
-    plots = plot_all_results(results, params, config)
+# Parameter sweep — uncomment and comment out the line above to use:
+#
+# results = Base.invokelatest(run_sweep,
+#     :R_rear            => collect(1.0:1.0:7.0),
+#     :initial_inversion => [0.0107, 0.0117, 0.0127],
+# );
 
-    # Save results to HDF5 file
-    save_simulation("results/ndyag_qswitch.h5", params, config, elements, results)
+results = Base.invokelatest(run_sweep,
+    :Qt0    => [30e-9, 50e-9, 70e-9],
+    :R_rear => [5.0, 7.0],
+);
 
-    return results
-end
-    
-# Run the main function
-results = Base.invokelatest(main);
+nothing # surpress REPL output

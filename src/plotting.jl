@@ -232,6 +232,7 @@ function plot_all_results(results, params, config, filepath="")
 
     # Save figures if filepath is provided
     if !isempty(filepath)
+        mkpath(filepath)  # Ensure directory exists
         # Ensure filepath ends with a separator
         save_path = endswith(filepath, ['/', '\\']) ? filepath : filepath * "/"
         
