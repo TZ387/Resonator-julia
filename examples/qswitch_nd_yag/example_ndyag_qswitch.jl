@@ -150,7 +150,7 @@ function main()
     plots = plot_all_results(results, params, config)
 
     # Save results to HDF5 file
-    save_simulation("ndyag_qswitch.h5", params, config, elements, results)
+    save_simulation("results/ndyag_qswitch.h5", params, config, elements, results)
 
     return results
 end

@@ -44,6 +44,7 @@ Write the four main simulation structures to an HDF5 file, mirroring their
 nested layout as HDF5 groups.
 """
 function save_simulation(filename::AbstractString, params, config, elements, results)
+    mkpath(dirname(filename))
     h5open(filename, "w") do fid
         _save_params(fid,    params)
         _save_config(fid,    config)

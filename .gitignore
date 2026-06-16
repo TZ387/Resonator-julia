@@ -3,4 +3,7 @@ temp.md
 *.m
 *.h5
 
+/images
+/results
+
 prompt.txt
