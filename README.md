@@ -128,10 +128,12 @@ ResonatorJulia/
 │   └── save_data.jl                    # HDF5 file save/load
 └── examples/
     ├── qswitch_nd_yag/
-    │   ├── example_ndyag_qswitch.jl    # Q-switch Nd:YAG example
+    │   ├── example_ndyag_qswitch.jl    # User config: parameters, cavity setup, entry point
+    │   ├── load_nd_yag.jl              # main(), run_sweep(), filename helpers
     │   └── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology
     └── qswitch_er_yag/
-        ├── example_eryag_qswitch.jl    # Q-switch Er:YAG example
+        ├── example_eryag_qswitch.jl    # User config: parameters, cavity setup, entry point
+        ├── load_er_yag.jl              # main(), run_sweep(), filename helpers
         └── resonator_eryag_prism.jl    # Er:YAG rotating prism topology
 ```
 
@@ -139,18 +141,28 @@ ResonatorJulia/
 
 The simulation uses a **separation of concerns** design:
 
-1. **Engine** (`resonator_engine.jl`): Handles time evolution, gain dynamics, and data collection - independent of cavity design
-2. **Optics library** (`optics.jl`): Provides building blocks (mirrors, lenses, etc.) - reusable across any configuration
-3. **Topology** (e.g. `resonator_ndyag_unstable.jl`): Defines the specific optical path through the cavity - implements the `ResonatorTopology` interface
-4. **Configuration** (e.g. `example_ndyag_qswitch.jl`): Sets all numerical parameters - easy to modify without touching code structure
-5. **Data I/O** (`save_data.jl`): Saves and loads simulation results, parameters, and optical elements to/from an HDF5 file
-6. **Plotting** (`plotting.jl`): Defines the functions for plotting different graphs.
+1. **Engine** (`resonator_engine.jl`): Handles time evolution, gain dynamics, and data
+   collection — independent of cavity design
+2. **Optics library** (`optics.jl`): Provides building blocks (mirrors, lenses, etc.) —
+   reusable across any configuration
+3. **Topology** (e.g. `resonator_ndyag_unstable.jl`): Defines the specific optical path
+   through the cavity — implements the `ResonatorTopology` interface
+4. **Configuration** (e.g. `example_ndyag_qswitch.jl`): Sets all numerical parameters —
+   the only file a user needs to edit for a standard run; supports keyword overrides so
+   individual parameters can be changed from `run_sweep` without touching the file
+5. **Loader** (e.g. `load_nd_yag.jl`): Provides `main()`, `run_sweep()`, and filename
+   helpers — wires together setup, simulation, plotting, and saving; not intended for
+   routine editing
+6. **Data I/O** (`save_data.jl`): Saves and loads simulation results, parameters, and
+   optical elements to/from an HDF5 file
+7. **Plotting** (`plotting.jl`): Defines the functions for plotting different graphs
 
 This design makes it easy to:
 
 - Simulate different resonator types by writing new topology files
 - Reuse the same engine and optics library across all configurations
 - Modify parameters without understanding the simulation internals
+- Sweep over parameter ranges with `run_sweep(...)` without touching setup code
 - Add new optical elements without changing existing topologies
 - Save and reload simulation results without re-running the full simulation
 

@@ -1,146 +1,97 @@
 # example_eryag_qswitch.jl
 
-"""
-Example: Q-Switched Er:YAG Laser
-
-User configuration file - contains only parameters, no topology definition.
-The resonator topology is defined in resonator_eryag_prism.jl
-"""
-
 using ResonatorJulia
 
 include("resonator_eryag_prism.jl")
+include("load_er_yag.jl")          # ← new
 
 # ============================================================================
 # PHYSICAL PARAMETERS
 # ============================================================================
 
-function setup_parameters()
-    """Define universal simulation parameters (grid, wavelength, constants)"""
-    
-    # === Spatial Grid ===
-    n = 2^8                    # 256×256 grid
-    interval = 0.018           # 18 mm
-    delta = interval / (n - 1)
-    
-    # === Wavelength ===
-    lam = 2.940e-6            # Er:YAG wavelength
-    k = 2π / lam
-    
-    # === Physical Constants ===
-    c0 = 3e8
-    h = 6.62e-34
-    
-    # === Gain Medium Properties (Er:YAG specific) ===
-    sig    = 4.6e-24           # Stimulated emission cross-section (m²)
-    n0     = 1.38e26           # Er ion density (ions/m³)
-    Tfluor = 100e-6            # Upper-level lifetime 
-    # Er:YAG effective quantum efficiency: gamma = 1 + alfa7/beta2 = 1 + 0.04/0.2 = 1.2
+function setup_parameters(; overrides...)    # ← add ; overrides...
+    n        = 2^8
+    interval = 0.018
+    delta    = interval / (n - 1)
+
+    lam = 2.940e-6
+    k   = 2π / lam
+
+    c0     = 3e8
+    h      = 6.62e-34
+    sig    = 4.6e-24
+    n0     = 1.38e26
+    Tfluor = 100e-6
     gamma  = 1.2
-    
-    return SimParams(n, interval, delta, lam, k, sig, c0, n0, h, Tfluor, Float64(gamma))
+
+    base   = (n=n, interval=interval, delta=delta, lam=lam, k=k,
+              sig=sig, c0=c0, n0=n0, h=h, Tfluor=Tfluor, gamma=gamma)
+    merged = merge(base, NamedTuple(overrides))   # ← apply overrides
+
+    return SimParams(merged.n, merged.interval, merged.delta, merged.lam,
+                     merged.k, merged.sig, merged.c0, merged.n0, merged.h,
+                     merged.Tfluor, Float64(merged.gamma))
 end
 
 # ============================================================================
 # RESONATOR CONFIGURATION
 # ============================================================================
 
-function setup_cavity(params::SimParams)
-    """
-    Define all resonator parameters for the Er:YAG prism topology.
-    
-    This configuration is specific to this example but topology-independent.
-    A different resonator type would use a different topology file.
-    """
-    
-    # First pass: define base parameters
+function setup_cavity(params::SimParams; overrides...)    # ← add ; overrides...
     base_config = (
-        # === Cavity Losses ===
-        loss = 0.05,              # Cavity loss per pass
-
-        # === Geometry ===
-        d1   = 0.0324,            # Output mirror → gain medium (m)
-        d2   = 0.07,              # Gain medium exit → rear mirror (m)
-        dpal = 0.090,             # Gain medium length (m)
-        nrod = 1.82,              # YAG refractive index
-        r_rod = 0.002,            # Rod aperture radius (m)
-        
-        # === Mirror Curvatures ===
-        R_rear = 1.26,            # Rear mirror radius (m)
-        R_out  = -10000.0,        # Output mirror (m)
-        
-        # === Gaussian Output Coupling Profile ===
-        R0_gauss      = 0.86,     # Centre reflectivity 
-        R_edge_gauss  = 0.0,      # Edge reflectivity 
-        w_gauss       = 0.1,      # Gaussian beam waist (m)
-        gauss_order   = 5,        # Super-Gaussian order
-        gauss_x_offset = 0.0,     # Horizontal offset (m)
-        gauss_y_offset = 0.0,     # Vertical offset (m)
-        
-        # === Lenses ===
-        f_rod = 65.0,             # Thermal lens focal length (m)
-        
-        # === Er:YAG Specific Parameters ===
-        alfa7  = 0.04,            # Lower level absorption cross-section fraction
-        beta2  = 0.2,             # Upper level emission branching ratio
-        tau1   = 0.004,           # Lower level lifetime (s)
-        tau2   = 0.0001,          # Upper level lifetime (s)
-        Wcross = 2.5e-22,         # Cross-relaxation (upconversion) coefficient (m³/s)
-        
-        # === Rotating Prism ===
-        prism_alpha_start = -5*3*0.2e-3,  # Tilt angle at start of simulation (rad)
-        prism_alpha_end   =  5*3*0.2e-3,  # Tilt angle at end of simulation (rad)
-        
-        # === Initial Conditions ===
-        initial_inversion = 0.014,  # Initial fractional population in upper level
-        
-        # === Simulation Settings ===
-        max_time          = 2250e-9, # Maximum simulation time
-        max_iterations    = 1500,    # Maximum cavity round-trips
-        progress_interval = 50      # Print progress every N passes
+        loss             = 0.05,
+        d1               = 0.0324,
+        d2               = 0.07,
+        dpal             = 0.090,
+        nrod             = 1.82,
+        r_rod            = 0.002,
+        R_rear           = 1.26,
+        R_out            = -10000.0,
+        R0_gauss         = 0.86,
+        R_edge_gauss     = 0.0,
+        w_gauss          = 0.1,
+        gauss_order      = 5,
+        gauss_x_offset   = 0.0,
+        gauss_y_offset   = 0.0,
+        f_rod            = 65.0,
+        alfa7            = 0.04,
+        beta2            = 0.2,
+        tau1             = 0.004,
+        tau2             = 0.0001,
+        Wcross           = 2.5e-22,
+        prism_alpha_start = -5*3*0.2e-3,
+        prism_alpha_end   =  5*3*0.2e-3,
+        initial_inversion = 0.014,
+        max_time          = 2250e-9,
+        max_iterations    = 1500,
+        progress_interval = 50,
     )
-    
-    # Second pass: add derived parameters
+
+    base_config = merge(base_config, NamedTuple(overrides))   # ← apply overrides
+
     config = merge(base_config, (
         f_out_lens = -2 * base_config.R_out,
         Tres = (base_config.d1 + base_config.dpal * base_config.nrod + base_config.d2) / params.c0,
         Tpal = base_config.nrod * base_config.dpal / params.c0,
     ))
-    
-    # Validate configuration
+
     validate_config(config)
-    
-    # Build elements using topology-specific function
     elements = build_elements(config, params)
-    
     return config, elements
 end
 
 # ============================================================================
-# MAIN EXECUTION
+# ENTRY POINT
 # ============================================================================
 
-function main()
-    println("\n" * "="^60)
-    println("Q-Switched Er:YAG Prism Resonator")
-    println("="^60)
-
-    # Setup
-    params = setup_parameters()
-    config, elements = setup_cavity(params)
-    topology = PrismEr_YAGTopology()
-
-    # Run simulation
-    results = run_simulation(params, config, elements, topology)
-
-    # Generate and display plots
-    plots = plot_all_results(results, params, config)
-
-    # Save results to HDF5 file
-    save_simulation("results/eryag_qswitch.h5", params, config, elements, results)
-
-    return results
-end
-    
-# Run the main function
+# Single default run:
 results = Base.invokelatest(main);
+
+# Parameter sweep — uncomment and comment out the line above to use:
+#
+# results = Base.invokelatest(run_sweep,
+#     :R_rear => [1.0, 1.26, 2.0],
+#     :initial_inversion => [0.010, 0.014],
+# );
+
+nothing  # suppress REPL output
