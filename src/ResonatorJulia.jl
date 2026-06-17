@@ -18,6 +18,7 @@ include("optics.jl")
 include("resonator_engine.jl")
 include("plotting.jl")
 include("save_data.jl")
+include("load_sweep.jl")
 
 # ---- public API --------------------------------------------------------------
 
@@ -44,5 +45,8 @@ export plot_all_results
 
 # save_data.jl
 export save_simulation, load_simulation
+
+# load_sweep.jl
+export run_sweep, run_sweep_zip, _build_filename
 
 end # module ResonatorJulia

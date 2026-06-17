@@ -4,7 +4,6 @@
 
 using ResonatorJulia
 include("resonator_ndyag_unstable.jl")
-include("load_nd_yag.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS
@@ -103,13 +102,43 @@ function setup_cavity(params::SimParams; overrides...)
 end
 
 # ============================================================================
+# MAIN FUNCTION
+# ============================================================================
+
+function main(; save_results=true, overrides...)
+    println("\n" * "="^60)
+    if isempty(overrides)
+        println("Q-Switched Nd:YAG Unstable Resonator")
+    else
+        tag = join(["$(k)=$(v)" for (k, v) in pairs(NamedTuple(overrides))], ", ")
+        println("Q-Switched Nd:YAG Unstable Resonator  [$(tag)]")
+    end
+    println("="^60)
+
+    params           = setup_parameters(; overrides...)
+    config, elements = setup_cavity(params; overrides...)
+    topology         = UnstableNdYAGTopology()
+    results          = run_simulation(params, config, elements, topology)
+
+    img_path = _build_filename("images/ndyag_qswitch", NamedTuple(overrides), ext="")
+    plot_all_results(results, params, config, img_path)
+
+    if save_results
+        h5_path = _build_filename("results/ndyag/ndyag_qswitch", NamedTuple(overrides))
+        save_simulation(h5_path, params, config, elements, results)
+    end
+
+    return results
+end
+
+# ============================================================================
 # ENTRY POINT
 # ============================================================================
 
-# The definitions for main and run_sweep are in load_nd_yag.jl, which is included at the top of this file.
+# The definition for run_sweep is in load_nd_yag.jl, which is included at the top of this file.
 
 # Single default run:
-# results = Base.invokelatest(main);
+results = Base.invokelatest(main);
 
 # Parameter sweep — uncomment and comment out the line above to use:
 #
@@ -117,10 +146,10 @@ end
 #     :R_rear            => collect(1.0:1.0:7.0),
 #     :initial_inversion => [0.0107, 0.0117, 0.0127],
 # );
-
-results = Base.invokelatest(run_sweep,
-    :Qt0    => [30e-9, 50e-9, 70e-9],
-    :R_rear => [5.0, 7.0],
-);
+# 
+# results = Base.invokelatest(run_sweep,
+#     :Qt0    => [30e-9, 50e-9, 70e-9],
+#     :R_rear => [5.0, 7.0],
+# );
 
 nothing # surpress REPL output

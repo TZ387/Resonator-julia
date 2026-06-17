@@ -3,7 +3,6 @@
 using ResonatorJulia
 
 include("resonator_eryag_prism.jl")
-include("load_er_yag.jl")          # ← new
 
 # ============================================================================
 # PHYSICAL PARAMETERS
@@ -78,6 +77,37 @@ function setup_cavity(params::SimParams; overrides...)    # ← add ; overrides.
     validate_config(config)
     elements = build_elements(config, params)
     return config, elements
+end
+
+# ============================================================================
+# MAIN FUNCTION
+# ============================================================================
+
+
+function main(; save_results=true, overrides...)
+    println("\n" * "="^60)
+    if isempty(overrides)
+        println("Q-Switched Er:YAG Prism Resonator")
+    else
+        tag = join(["$(k)=$(v)" for (k, v) in pairs(NamedTuple(overrides))], ", ")
+        println("Q-Switched Er:YAG Prism Resonator  [$(tag)]")
+    end
+    println("="^60)
+
+    params           = setup_parameters(; overrides...)
+    config, elements = setup_cavity(params; overrides...)
+    topology         = PrismEr_YAGTopology()
+    results          = run_simulation(params, config, elements, topology)
+
+    img_path = _build_filename("images/eryag_qswitch", NamedTuple(overrides), ext="")
+    plot_all_results(results, params, config, img_path)
+
+    if save_results
+        h5_path = _build_filename("results/eryag/eryag_qswitch", NamedTuple(overrides))
+        save_simulation(h5_path, params, config, elements, results)
+    end
+
+    return results
 end
 
 # ============================================================================

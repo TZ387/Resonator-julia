@@ -1,32 +1,5 @@
-# load_er_yag.jl
-# Included by the example file. Not needed for users to edit,
-# but you can if you want to customize the simulation behaviour.
-
-function main(; save_results=true, overrides...)
-    println("\n" * "="^60)
-    if isempty(overrides)
-        println("Q-Switched Er:YAG Prism Resonator")
-    else
-        tag = join(["$(k)=$(v)" for (k, v) in pairs(NamedTuple(overrides))], ", ")
-        println("Q-Switched Er:YAG Prism Resonator  [$(tag)]")
-    end
-    println("="^60)
-
-    params           = setup_parameters(; overrides...)
-    config, elements = setup_cavity(params; overrides...)
-    topology         = PrismEr_YAGTopology()
-    results          = run_simulation(params, config, elements, topology)
-
-    img_path = _build_filename("images/eryag_qswitch", NamedTuple(overrides), ext="")
-    plot_all_results(results, params, config, img_path)
-
-    if save_results
-        h5_path = _build_filename("results/eryag/eryag_qswitch", NamedTuple(overrides))
-        save_simulation(h5_path, params, config, elements, results)
-    end
-
-    return results
-end
+# load_sweep.jl
+# Included by the example file. Not needed for users to edit, but you can if you want to customize the behavior of the example.
 
 function run_sweep(pairs::Pair{Symbol}...; save_results=true)
     keys_   = [p.first  for p in pairs]
@@ -46,7 +19,7 @@ function run_sweep(pairs::Pair{Symbol}...; save_results=true)
         run_idx  += 1
         overrides = NamedTuple{Tuple(keys_)}(combo)
         println("\n[Sweep $(run_idx)/$(total)]")
-        push!(all_results, main(; save_results=save_results, overrides...))
+        push!(all_results, Base.invokelatest(Main.main; save_results=save_results, overrides...))
     end
 
     println("\n" * "="^60)
@@ -79,7 +52,7 @@ function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
     for i in 1:total
         overrides = NamedTuple{Tuple(keys_)}(Tuple(v[i] for v in values_))
         println("\n[Sweep $(i)/$(total)]")
-        push!(all_results, main(; save_results=save_results, overrides...))
+        push!(all_results, Base.invokelatest(Main.main; save_results=save_results, overrides...))
     end
 
     println("\n" * "="^60)
