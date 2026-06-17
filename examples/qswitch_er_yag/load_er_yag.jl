@@ -56,6 +56,39 @@ function run_sweep(pairs::Pair{Symbol}...; save_results=true)
     return all_results
 end
 
+function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
+    keys_   = [p.first  for p in pairs]
+    values_ = [p.second for p in pairs]
+
+    lengths = length.(values_)
+    if !allequal(lengths)
+        error("run_sweep_zip requires all parameter vectors to have the same length. " *
+              "Got: $(join(["$(k): $(l)" for (k, l) in zip(keys_, lengths)], ", "))")
+    end
+
+    total = first(lengths)
+
+    println("\n" * "="^60)
+    println("Parameter sweep (zip): $(total) run(s)")
+    for (k, v) in zip(keys_, values_)
+        println("  $(k): $(v)")
+    end
+    println("="^60)
+
+    all_results = []
+    for i in 1:total
+        overrides = NamedTuple{Tuple(keys_)}(Tuple(v[i] for v in values_))
+        println("\n[Sweep $(i)/$(total)]")
+        push!(all_results, main(; save_results=save_results, overrides...))
+    end
+
+    println("\n" * "="^60)
+    println("Sweep complete: $(total) run(s) finished.")
+    println("="^60)
+
+    return all_results
+end
+
 function _build_filename(base::String, overrides::NamedTuple; ext=".h5")
     if isempty(overrides)
         return base * ext
