@@ -47,6 +47,6 @@ export plot_all_results
 export save_simulation, load_simulation
 
 # load_sweep.jl
-export run_sweep, run_sweep_zip, _build_filename
+export run_sweep, run_sweep_zip, run_sweep_bisection, _build_filename
 
 end # module ResonatorJulia

@@ -62,6 +62,139 @@ function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
     return all_results
 end
 
+function run_sweep_bisection(
+    min_inversion,
+    max_inversion,
+    energy_interval,
+    pairs::Pair{Symbol}...;
+    save_results=true,
+    max_steps=50
+)
+
+    # initial_inversion is determined by the bisection, not by the sweep
+    pairs = filter(p -> p.first != :initial_inversion, pairs)
+
+    keys_   = [p.first  for p in pairs]
+    values_ = [p.second for p in pairs]
+    total   = prod(length(v) for v in values_)
+
+    Emin, Emax = energy_interval
+
+    println("\n" * "="^60)
+    println("Parameter sweep with bisection: $(total) run(s)")
+    for (k, v) in zip(keys_, values_)
+        println("  $(k): $(v)")
+    end
+    println("  initial_inversion ∈ [$min_inversion, $max_inversion]")
+    println("  target energy     ∈ [$Emin, $Emax]")
+    println("="^60)
+
+    all_results = []
+    bisection_values = Float64[]
+    run_idx = 0
+
+    for combo in Iterators.product(values_...)
+
+        run_idx += 1
+        overrides = NamedTuple{Tuple(keys_)}(combo)
+
+        println("\n[Sweep $(run_idx)/$(total)]")
+
+        evaluate(inv) = Base.invokelatest(
+            Main.main;
+            save_results=save_results,
+            overrides...,
+            initial_inversion=inv
+        )
+
+        #---------------------------------------
+        # Evaluate interval endpoints
+        #---------------------------------------
+
+        lo = min_inversion
+        hi = max_inversion
+
+        res_lo = evaluate(lo)
+        E_lo = res_lo.energy
+
+        if Emin <= E_lo <= Emax
+            println("Target reached at lower bound.")
+            push!(all_results, res_lo)
+            push!(bisection_values, lo)
+            continue
+        end
+
+        res_hi = evaluate(hi)
+        E_hi = res_hi.energy
+
+        if Emin <= E_hi <= Emax
+            println("Target reached at upper bound.")
+            push!(all_results, res_hi)
+            push!(bisection_values, hi)
+            continue
+        end
+
+        #---------------------------------------
+        # Check whether solution is possible
+        #---------------------------------------
+
+        if E_hi < Emin
+            println("Skipping: even maximum inversion gives too little energy.")
+            continue
+        end
+
+        if E_lo > Emax
+            println("Skipping: even minimum inversion gives too much energy.")
+            continue
+        end
+
+        #---------------------------------------
+        # Bisection
+        #---------------------------------------
+
+        converged = false
+
+        for step in 1:max_steps
+
+            mid = (lo + hi)/2
+
+            res_mid = evaluate(mid)
+            E_mid = res_mid.energy
+
+            println("  step $(step): inversion=$(mid), energy=$(E_mid)")
+
+            if Emin <= E_mid <= Emax
+                println("  Converged.")
+                push!(all_results, res_mid)
+                push!(bisection_values, mid)
+                converged = true
+                break
+            end
+
+            if E_mid < Emin
+                lo = mid
+            else
+                hi = mid
+            end
+
+        end
+
+        if !converged
+            println("Bisection failed after $(max_steps) iterations.")
+        end
+
+    end
+
+    println("\n" * "="^60)
+    println("Sweep complete.")
+    println("="^60)
+
+    return all_results, bisection_values
+
+end
+
+
+
 function _build_filename(base::String, overrides::NamedTuple; ext=".h5")
     if isempty(overrides)
         return base * ext
