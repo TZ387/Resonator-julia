@@ -141,32 +141,33 @@ function plot_energy_analysis(results, config)
     """
     Plot cumulative energy extraction and energy efficiency
     
-    Shows total output energy evolution during pulse
+    Shows total output energy evolution during pulse as a single plot with
+    dual y-axes: absolute cumulative energy (mJ, left) and fraction of total
+    energy extracted (%, right)
     """
     
     # Calculate cumulative energy
     cumulative_energy = cumsum(results.power) .* config.Tres
+    total_energy = cumulative_energy[end]
     
-    plt = plot(layout=(2,1), size=(800, 600))
+    plt = plot(results.time, cumulative_energy .* 1000,  # Convert to mJ
+               xlabel="Time (ns)",
+               ylabel="Cumulative Energy (mJ)",
+               title="Energy Output vs Time",
+               legend=false,
+               linewidth=2,
+               color=:blue,
+               ylims=(0, total_energy * 1000),
+               size=(800, 500))
     
-    # Cumulative energy
-    plot!(plt[1], results.time, cumulative_energy .* 1000,  # Convert to mJ
-          xlabel="Time (ns)",
-          ylabel="Cumulative Energy (mJ)",
-          title="Energy Output vs Time",
-          legend=false,
-          linewidth=2,
-          color=:blue)
-    
-    # Instantaneous power with statistics
-    plot!(plt[2], results.time, results.power ./ 1000,  # Convert to kW
-          xlabel="Time (ns)",
-          ylabel="Power (kW)",
-          title="Output Power Pulse",
+    # Same curve, right-axis in percent of total — ylims are set proportionally
+    # to the left axis (0 to total_energy) so the two curves overlap exactly
+    plot!(twinx(plt), results.time, 100 .* cumulative_energy ./ total_energy,
+          ylabel="Energy Extracted (%)",
           legend=false,
           linewidth=2,
           color=:green,
-          fill=(0, 0.3, :green))
+          ylims=(0, 100))
     
     return plt
 end
