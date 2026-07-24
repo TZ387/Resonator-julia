@@ -3,10 +3,10 @@
 # Edit the parameters below, then run the file or call run_sweep(...).
 
 using ResonatorJulia
-using TimerOutputs
+using TimerOutputs   # brings @timeit into scope for this file and resonator_ndyag_unstable.jl below
 
-const to = TimerOutput()
-show_full(to) = show(IOContext(stdout, :displaysize => (10_000, 200)), to)
+# `to` and `show_full` are both exported by ResonatorJulia — shared by
+# run_simulation, cavity_pass!, and the timed sections below.
 
 include("resonator_ndyag_unstable.jl")
 
@@ -111,6 +111,8 @@ end
 # ============================================================================
 
 function main(; save_results=true, overrides...)
+    reset_timer!(to)
+
     println("\n" * "="^60)
     if isempty(overrides)
         println("Q-Switched Nd:YAG Unstable Resonator")
@@ -120,17 +122,17 @@ function main(; save_results=true, overrides...)
     end
     println("="^60)
 
-    params           = setup_parameters(; overrides...)
-    config, elements = setup_cavity(params; overrides...)
+    @timeit to "setup_parameters" params = setup_parameters(; overrides...)
+    @timeit to "setup_cavity" config, elements = setup_cavity(params; overrides...)
     topology         = UnstableNdYAGTopology()
     results          = run_simulation(params, config, elements, topology)
 
     img_path = _build_filename("images/ndyag_qswitch", NamedTuple(overrides), ext="")
-    plot_all_results(results, params, config, img_path)
+    @timeit to "plot_all_results" plot_all_results(results, params, config, img_path)
 
     if save_results
         h5_path = _build_filename("results/ndyag/ndyag_qswitch", NamedTuple(overrides))
-        save_simulation(h5_path, params, config, elements, results)
+        @timeit to "save_simulation" save_simulation(h5_path, params, config, elements, results)
     end
 
     return results

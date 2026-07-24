@@ -103,7 +103,7 @@ function cavity_pass!(
     E_first:  Output mirror → d1 → rod (amplified) → d2 → rear mirror
     E_second: Rear mirror → d2 → rod (amplified) → d1 → output coupling
     """
-
+    @timeit to "cavity_pass" begin
     # === First beam: Output mirror → rear mirror ===
     @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1, elements.filter)
     E_first = elements.gain_aperture .* E_first
@@ -134,6 +134,8 @@ function cavity_pass!(
     # Output coupling
     E_out    = elements.out_lens .* E_second .* sqrt.(1.0 .- elements.output_refl)
     E_second = E_second .* sqrt.(elements.output_refl) .* elements.output
+
+    end
 
     return E_first, E_second, N, E_out
 end

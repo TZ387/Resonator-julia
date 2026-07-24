@@ -103,7 +103,7 @@ function run_simulation(
     E_ccw = zeros(ComplexF64, params.n, params.n)
     
     # Initialize gain medium via topology dispatch
-    N, N_initial = Main.initialize_gain_medium(topology, params, config, elements)
+    @timeit to "initialize_gain_medium" N, N_initial = Main.initialize_gain_medium(topology, params, config, elements)
     
     # Initialize recording arrays
     power_history = Float64[]
@@ -118,6 +118,7 @@ function run_simulation(
 
     println("Running cavity simulation...")
     
+    @timeit to "main_loop" begin
     for iteration in 1:config.max_iterations
         # === FORWARD PASS ===
         if time > config.max_time; break; end
@@ -127,6 +128,7 @@ function run_simulation(
         
         effective_loss = _effective_loss(config, time)
         # Forward: E_cw goes first, E_ccw goes second
+        @timeit to "forward_pass" begin
         E_cw, E_ccw, N, E_out = Main.cavity_pass!(
             topology, E_cw, E_ccw, N, elements, sqrt(effective_loss), params, config, iteration)
         
@@ -139,6 +141,7 @@ function run_simulation(
         
         intensity_NF .+= I_out
         intensity_FF .+= abs2.(fft(E_out))
+        end
         
         # === BACKWARD PASS ===
         pass_num += 1
@@ -146,6 +149,7 @@ function run_simulation(
         
         effective_loss = _effective_loss(config, time)
         # Backward: E_ccw goes first, E_cw goes second (swapped arguments)
+        @timeit to "backward_pass" begin
         E_ccw, E_cw, N, E_out = Main.cavity_pass!(
             topology, E_ccw, E_cw, N, elements, sqrt(effective_loss), params, config, iteration)
         
@@ -158,6 +162,7 @@ function run_simulation(
         
         intensity_NF .+= I_out
         intensity_FF .+= abs2.(fft(E_out))
+        end
         
         if pass_num % config.progress_interval == 0
             energy = sum(power_history) * config.Tres
@@ -165,8 +170,9 @@ function run_simulation(
                     iteration, pass_num, time*1e9, power, energy)
         end
     end
+    end
     
-    print_results(power_history, time_history, intensity_NF, intensity_FF, 
+    @timeit to "print_results" print_results(power_history, time_history, intensity_NF, intensity_FF, 
                   N_initial, N, topology, params, config)
     
     return (

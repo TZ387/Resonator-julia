@@ -10,6 +10,23 @@ using LinearAlgebra
 using Plots
 using HDF5
 using Printf
+using TimerOutputs
+
+# ---- shared profiler ----------------------------------------------------------
+# A single TimerOutput shared by every function in this module, and also by
+# topology extension files (resonator_ndyag_unstable.jl and friends) that get
+# `include`d into Main after `using ResonatorJulia` — they pick up `to` via
+# the export below rather than defining their own.
+const to = TimerOutput()
+
+"""
+    show_full(to::TimerOutput)
+
+Print `to`'s full timing table without truncating columns — useful once
+nesting (e.g. cavity_pass's sub-timers under forward_pass/backward_pass)
+would otherwise get cut off at the default terminal width.
+"""
+show_full(to::TimerOutput) = show(IOContext(stdout, :displaysize => (10_000, 200)), to)
 
 # ---- source files ------------------------------------------------------------
 # Order matters: optics first, because resonator_engine and plotting both use
@@ -21,6 +38,9 @@ include("save_data.jl")
 include("load_sweep.jl")
 
 # ---- public API --------------------------------------------------------------
+
+# profiling
+export to, show_full
 
 # optics.jl
 export propagate, phase_propagator, angular_filter
