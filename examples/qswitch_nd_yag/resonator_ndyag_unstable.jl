@@ -90,51 +90,51 @@ function cavity_pass!(
     ::UnstableNdYAGTopology,
     E_first,       # First beam (output→rear)
     E_second,      # Second beam (rear→output)
-    N, 
-    elements, 
-    loss_factor, 
+    N,
+    elements,
+    loss_factor,
     params::SimParams,
     config,
     iteration::Int = 0   # unused for Nd:YAG, present for interface compatibility
 )
     """
     Single complete cavity pass with both beams.
-    
+
     E_first:  Output mirror → d1 → rod (amplified) → d2 → rear mirror
     E_second: Rear mirror → d2 → rod (amplified) → d1 → output coupling
     """
-    
+
     # === First beam: Output mirror → rear mirror ===
-    E_first = propagate(E_first, elements.prop_d1, elements.filter)
+    @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1, elements.filter)
     E_first = elements.gain_aperture .* E_first
     E_first = elements.rod_lens .* E_first
-    E_first = propagate(E_first, elements.prop_rod, elements.filter)
-    
-    N, E_first = amplify(N, E_first, elements.gain_aperture, params, config)
-    
+    @timeit to "prop_rod (first)" E_first = propagate(E_first, elements.prop_rod, elements.filter)
+
+    @timeit to "amplify (first)" N, E_first = amplify(N, E_first, elements.gain_aperture, params, config)
+
     E_first = elements.rod_lens .* E_first
     E_first = elements.gain_aperture .* E_first
     E_first = loss_factor .* E_first
-    E_first = propagate(E_first, elements.prop_d2, elements.filter)
+    @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2, elements.filter)
     E_first = elements.rear .* E_first
-    
+
     # === Second beam: Rear mirror → output coupling ===
-    E_second = propagate(E_second, elements.prop_d2, elements.filter)
+    @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2, elements.filter)
     E_second = loss_factor .* E_second
     E_second = elements.gain_aperture .* E_second
     E_second = elements.rod_lens .* E_second
-    E_second = propagate(E_second, elements.prop_rod, elements.filter)
-    
-    N, E_second = amplify(N, E_second, elements.gain_aperture, params, config)
-    
+    @timeit to "prop_rod (second)" E_second = propagate(E_second, elements.prop_rod, elements.filter)
+
+    @timeit to "amplify (second)" N, E_second = amplify(N, E_second, elements.gain_aperture, params, config)
+
     E_second = elements.rod_lens .* E_second
     E_second = elements.gain_aperture .* E_second
-    E_second = propagate(E_second, elements.prop_d1, elements.filter)
-    
+    @timeit to "prop_d1 (second)" E_second = propagate(E_second, elements.prop_d1, elements.filter)
+
     # Output coupling
     E_out    = elements.out_lens .* E_second .* sqrt.(1.0 .- elements.output_refl)
     E_second = E_second .* sqrt.(elements.output_refl) .* elements.output
-    
+
     return E_first, E_second, N, E_out
 end
 

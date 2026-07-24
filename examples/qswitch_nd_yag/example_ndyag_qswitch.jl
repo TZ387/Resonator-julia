@@ -3,6 +3,11 @@
 # Edit the parameters below, then run the file or call run_sweep(...).
 
 using ResonatorJulia
+using TimerOutputs
+
+const to = TimerOutput()
+show_full(to) = show(IOContext(stdout, :displaysize => (10_000, 200)), to)
+
 include("resonator_ndyag_unstable.jl")
 
 # ============================================================================
