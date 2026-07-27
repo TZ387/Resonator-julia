@@ -12,6 +12,8 @@ Note that when you run the code, it will need more time for the first run, as th
 - `FFTW.jl` – Fast Fourier Transforms  
 - `Plots.jl` – visualization  
 - `HDF5.jl` – saving and loading simulation data in `.h5` format  
+- `TimerOutputs.jl` - profiling of the program.
+- `CUDA.jl` - Optional, for performing calculations on NVIDIA graphic card (not yet implemented).
 
 You can see how to set up the package in chapter "5. Set up the package" below.
 

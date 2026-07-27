@@ -11,6 +11,7 @@ using Plots
 using HDF5
 using Printf
 using TimerOutputs
+using CUDA
 
 # ---- shared profiler ----------------------------------------------------------
 # A single TimerOutput shared by every function in this module, and also by
