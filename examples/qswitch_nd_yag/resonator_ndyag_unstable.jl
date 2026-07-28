@@ -50,6 +50,12 @@ function build_elements(config, params::SimParams)
     Construct all optical elements for this resonator topology.
     """
     
+    # Computed once here so both the individual fields below and the
+    # precomputed gain_lens product (used in cavity_pass!) reuse the same
+    # arrays instead of calling aperture()/lens_phase() twice.
+    gain_aperture = aperture(config.r_rod, 4, params)
+    rod_lens      = lens_phase(config.f_rod, params)
+    
     elements = (
         # Angular filtering for numerical stability
         filter = angular_filter(1/(2*params.delta), 100, params),
@@ -72,8 +78,13 @@ function build_elements(config, params::SimParams)
         prop_rod = phase_propagator(config.dpal, config.nrod, params),
         
         # Gain medium
-        gain_aperture = aperture(config.r_rod, 4, params),
-        rod_lens = lens_phase(config.f_rod, params),
+        gain_aperture = gain_aperture,
+        rod_lens = rod_lens,
+        # Precomputed combined aperture+lens factor, since the two are always
+        # applied back-to-back with nothing in between (elementwise multiply
+        # commutes, so the product can be built once here instead of being
+        # recomputed as two separate passes/allocations on every cavity_pass! call)
+        gain_lens = gain_aperture .* rod_lens,
         
         # Output coupling optics
         out_lens = lens_phase(config.f_out_lens, params),
@@ -106,29 +117,27 @@ function cavity_pass!(
     @timeit to "cavity_pass" begin
     # === First beam: Output mirror → rear mirror ===
     @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1, elements.filter)
-    E_first = elements.gain_aperture .* E_first
-    E_first = elements.rod_lens .* E_first
+    # gain_aperture .* rod_lens fused into precomputed gain_lens; .*= is an
+    # in-place, fused broadcast (no intermediate allocation, single pass)
+    E_first .*= elements.gain_lens
     @timeit to "prop_rod (first)" E_first = propagate(E_first, elements.prop_rod, elements.filter)
 
     @timeit to "amplify (first)" N, E_first = amplify(N, E_first, elements.gain_aperture, params, config)
 
-    E_first = elements.rod_lens .* E_first
-    E_first = elements.gain_aperture .* E_first
-    E_first = loss_factor .* E_first
+    # rod_lens, gain_aperture, loss_factor all fused into one in-place pass
+    E_first .*= elements.gain_lens .* loss_factor
     @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2, elements.filter)
     E_first = elements.rear .* E_first
 
     # === Second beam: Rear mirror → output coupling ===
     @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2, elements.filter)
-    E_second = loss_factor .* E_second
-    E_second = elements.gain_aperture .* E_second
-    E_second = elements.rod_lens .* E_second
+    # loss_factor, gain_aperture, rod_lens fused into one in-place pass
+    E_second .*= loss_factor .* elements.gain_lens
     @timeit to "prop_rod (second)" E_second = propagate(E_second, elements.prop_rod, elements.filter)
 
     @timeit to "amplify (second)" N, E_second = amplify(N, E_second, elements.gain_aperture, params, config)
 
-    E_second = elements.rod_lens .* E_second
-    E_second = elements.gain_aperture .* E_second
+    E_second .*= elements.gain_lens
     @timeit to "prop_d1 (second)" E_second = propagate(E_second, elements.prop_d1, elements.filter)
 
     # Output coupling
