@@ -98,9 +98,12 @@ function run_simulation(
 )
     println("Initializing fields...")
     
-    # Initialize fields
-    E_cw  = zeros(ComplexF64, params.n, params.n)
-    E_ccw = zeros(ComplexF64, params.n, params.n)
+    # Initialize fields. Backend (CPU Array vs GPU CuArray) follows
+    # elements.filter automatically — run_simulation itself never needs to
+    # know whether it's running on GPU; that's decided once, upstream, by
+    # build_elements(...; gpu=...).
+    E_cw  = _zeros_like(elements.filter, ComplexF64)
+    E_ccw = _zeros_like(elements.filter, ComplexF64)
     
     # Initialize gain medium via topology dispatch
     @timeit to "initialize_gain_medium" N, N_initial = Main.initialize_gain_medium(topology, params, config, elements)
@@ -109,8 +112,8 @@ function run_simulation(
     power_history = Float64[]
     time_history  = Float64[]
     loss_history  = Float64[]
-    intensity_NF  = zeros(Float64, params.n, params.n)
-    intensity_FF  = zeros(Float64, params.n, params.n)
+    intensity_NF  = _zeros_like(elements.filter, Float64)
+    intensity_FF  = _zeros_like(elements.filter, Float64)
     
     pass_num = 0
     time     = 0.0
@@ -171,6 +174,17 @@ function run_simulation(
         end
     end
     end
+
+    # Convert back to CPU for plotting and printing, if running on GPU
+
+    _to_cpu(x::AbstractArray) = Array(x)
+    _to_cpu(x::Tuple)         = map(_to_cpu, x)
+    _to_cpu(x)                = x   # passthrough for anything else
+
+    intensity_NF = _to_cpu(intensity_NF)
+    intensity_FF = _to_cpu(intensity_FF)
+    N            = _to_cpu(N)
+    N_initial    = _to_cpu(N_initial)    
     
     @timeit to "print_results" print_results(power_history, time_history, intensity_NF, intensity_FF, 
                   N_initial, N, topology, params, config)
@@ -189,6 +203,17 @@ end
 # ============================================================================
 # INTERNAL HELPERS
 # ============================================================================
+
+"""
+    _zeros_like(reference, ::Type{T}) -> zero-filled array
+
+Allocate a zero-filled array of element type `T`, with the same shape
+*and backend* (CPU `Array` or GPU `CuArray`) as `reference`. Used so
+`run_simulation` never has to know or ask whether it's running on GPU —
+it just follows whatever backend `elements` already lives on (set once,
+upstream, in `build_elements(...; gpu=...)`).
+"""
+_zeros_like(reference, ::Type{T}) where {T} = fill!(similar(reference, T), zero(T))
 
 """
     _effective_loss(config, time) -> Float64

@@ -189,13 +189,13 @@ function _write_array(parent_group, name::String, arr::AbstractArray{<:Complex})
     attrs(sg)["complex"] = 1            # flag so loader knows to recombine
 
     chunk = _autochunk(size(arr))
-    _write_compressed(sg, "real", Float64.(real.(arr)), chunk)
-    _write_compressed(sg, "imag", Float64.(imag.(arr)), chunk)
+    _write_compressed(sg, "real", Array(Float64.(real.(arr))), chunk)
+    _write_compressed(sg, "imag", Array(Float64.(imag.(arr))), chunk)
 end
 
 function _write_array(parent_group, name::String, arr::AbstractArray{<:Real})
     chunk = _autochunk(size(arr))
-    _write_compressed(parent_group, name, Float64.(arr), chunk)
+    _write_compressed(parent_group, name, Array(Float64.(arr)), chunk)
 end
 
 function _write_compressed(group, name::String, data::Array{Float64}, chunk)

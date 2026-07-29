@@ -4,6 +4,7 @@
 
 using ResonatorJulia
 using TimerOutputs   # brings @timeit into scope for this file and resonator_ndyag_unstable.jl below
+using CUDA            # required for the use_gpu flag below (build_elements(...; gpu=true))
 
 # `to` and `show_full` are both exported by ResonatorJulia — shared by
 # run_simulation, cavity_pass!, and the timed sections below.
@@ -58,7 +59,7 @@ end
 # RESONATOR CONFIGURATION
 # ============================================================================
 
-function setup_cavity(params::SimParams; overrides...)
+function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
     base_config = (
         loss             = 0.05,              # cavity round-trip loss
         loss_modulation = qswitch_loss_modulation,
@@ -102,7 +103,7 @@ function setup_cavity(params::SimParams; overrides...)
     ))
 
     validate_config(config)
-    elements = build_elements(config, params)
+    elements = build_elements(config, params; gpu=gpu)
     return config, elements
 end
 
@@ -110,7 +111,7 @@ end
 # MAIN FUNCTION
 # ============================================================================
 
-function main(; save_results=true, overrides...)
+function main(; save_results=true, use_gpu=false, overrides...)
     reset_timer!(to)
 
     println("\n" * "="^60)
@@ -120,10 +121,11 @@ function main(; save_results=true, overrides...)
         tag = join(["$(k)=$(v)" for (k, v) in pairs(NamedTuple(overrides))], ", ")
         println("Q-Switched Nd:YAG Unstable Resonator  [$(tag)]")
     end
+    println("Device: ", use_gpu ? "GPU (CUDA.jl)" : "CPU")
     println("="^60)
 
     @timeit to "setup_parameters" params = setup_parameters(; overrides...)
-    @timeit to "setup_cavity" config, elements = setup_cavity(params; overrides...)
+    @timeit to "setup_cavity" config, elements = setup_cavity(params; gpu=use_gpu, overrides...)
     topology         = UnstableNdYAGTopology()
     results          = run_simulation(params, config, elements, topology)
 
@@ -145,7 +147,8 @@ end
 # The definition for run_sweep is in load_nd_yag.jl, which is included at the top of this file.
 
 # Single default run:
-results = Base.invokelatest(main);
+use_gpu = false   # set true to run the simulation on the GPU via CUDA.jl
+results = Base.invokelatest(main; use_gpu=use_gpu);
 
 # Parameter sweep — uncomment and comment out the line above to use:
 #

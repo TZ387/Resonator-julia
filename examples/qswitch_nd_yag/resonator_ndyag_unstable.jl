@@ -4,6 +4,8 @@
 Unstable Resonator Topology - qswitch Nd:YAG Configuration
 """
 
+using Random: rand!
+
 # ============================================================================
 # TOPOLOGY DEFINITION
 # ============================================================================
@@ -20,6 +22,11 @@ function initialize_gain_medium(::UnstableNdYAGTopology, params::SimParams, conf
 
     Returns a plain population-inversion matrix N (upper − lower ≈ upper for 4-level).
     N_initial is kept for energy bookkeeping in extract_inversion_energy.
+
+    GPU note: no changes needed here. If elements.gain_aperture is a
+    CuArray (build_elements(...; gpu=true)), broadcasting a scalar against
+    it below produces a CuArray automatically — N and N_initial inherit
+    GPU residency for free.
     """
     N         = params.n0 * config.initial_inversion .* elements.gain_aperture
     N_initial = copy(N)
@@ -45,37 +52,44 @@ end
 # ELEMENT CONSTRUCTION
 # ============================================================================
 
-function build_elements(config, params::SimParams)
+function build_elements(config, params::SimParams; gpu::Bool=false)
     """
     Construct all optical elements for this resonator topology.
+
+    `gpu=true` moves every element array to the GPU via `cu(...)`.
+    Everything built from these elements later (gain_lens here, N in
+    initialize_gain_medium, E_cw/E_ccw once you seed them the same way)
+    inherits GPU residency automatically through broadcasting — nothing
+    else needs a gpu flag threaded through it.
     """
+    to_dev = gpu ? cu : identity
     
     # Computed once here so both the individual fields below and the
     # precomputed gain_lens product (used in cavity_pass!) reuse the same
     # arrays instead of calling aperture()/lens_phase() twice.
-    gain_aperture = aperture(config.r_rod, 4, params)
-    rod_lens      = lens_phase(config.f_rod, params)
+    gain_aperture = to_dev(aperture(config.r_rod, 4, params))
+    rod_lens      = to_dev(lens_phase(config.f_rod, params))
     
     elements = (
         # Angular filtering for numerical stability
-        filter = angular_filter(1/(2*params.delta), 100, params),
+        filter = to_dev(angular_filter(1/(2*params.delta), 100, params)),
         
         # Mirrors
-        rear = curved_mirror_phase(config.R_rear, params),
-        output = curved_mirror_phase(config.R_out, params),
-        output_refl = gaussian_mirror_reflection(
+        rear = to_dev(curved_mirror_phase(config.R_rear, params)),
+        output = to_dev(curved_mirror_phase(config.R_out, params)),
+        output_refl = to_dev(gaussian_mirror_reflection(
             config.R0_gauss, 
             config.R_edge_gauss,     
             config.w_gauss, 
             config.gauss_order, 
             config.gauss_x_offset,    
             config.gauss_y_offset,    
-            params),
+            params)),
         
         # Propagation phase factors
-        prop_d1 = phase_propagator(config.d1, 1.0, params),
-        prop_d2 = phase_propagator(config.d2, 1.0, params),
-        prop_rod = phase_propagator(config.dpal, config.nrod, params),
+        prop_d1 = to_dev(phase_propagator(config.d1, 1.0, params)),
+        prop_d2 = to_dev(phase_propagator(config.d2, 1.0, params)),
+        prop_rod = to_dev(phase_propagator(config.dpal, config.nrod, params)),
         
         # Gain medium
         gain_aperture = gain_aperture,
@@ -87,7 +101,7 @@ function build_elements(config, params::SimParams)
         gain_lens = gain_aperture .* rod_lens,
         
         # Output coupling optics
-        out_lens = lens_phase(config.f_out_lens, params),
+        out_lens = to_dev(lens_phase(config.f_out_lens, params)),
     )
     
     return elements
@@ -164,15 +178,29 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         a = sigma * c0 / nrod
         b = 2 * sigma * c0 / nrod
         Ttot = Tpal   (rate equations apply only inside the rod)
+
+    GPU note: rewritten to avoid two constructs that don't parallelize —
+    (1) the original per-pixel comprehension calling `rand()` one element
+    at a time, and (2) the manual `for idx in eachindex(...)` loop, which
+    requires scalar indexing into I0/C/I_out. CUDA.jl disallows scalar
+    indexing on CuArrays by default (it's a silent one-thread-at-a-time
+    killer if allowed), so both are replaced with fully vectorized,
+    branch-free broadcasts using `ifelse.`. This version is backend-
+    agnostic: it runs correctly on plain CPU Arrays too, so no separate
+    CPU/GPU code path is needed.
     """
     # Physical parameters (corrected)
     a    = params.sig * params.c0 / config.nrod
     b    = 2.0 * params.sig * params.c0 / config.nrod
     Ttot = config.Tpal
     
-    # Add spontaneous emission
-    random_phase = [aperture_mask[i,j] > 0.1 ? exp(2π*im*rand()) : 0.0+0.0im 
-                    for i in 1:params.n, j in 1:params.n]
+    # Add spontaneous emission.
+    # `similar(aperture_mask, Float64)` allocates on whatever backend
+    # aperture_mask lives on (CuArray or Array); `rand!` fills it with one
+    # kernel launch (CUDA.jl overloads rand! for CuArray) instead of the
+    # original one-rand()-call-per-pixel comprehension.
+    theta        = rand!(similar(aperture_mask, Float64))
+    random_phase = ifelse.(aperture_mask .> 0.1, cis.(2π .* theta), zero(ComplexF64))
     E_init = E .+ sqrt.(max.(N, 0.0) .* config.Tpal / params.Tfluor / 100) .* random_phase
     
     # Initial conditions
@@ -191,27 +219,23 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         # (C ≥ 0 for physical inputs; C = 0 only when both I0 and N0 are zero)
         C = b .* I0 .+ a .* N0
         
-        I_out = similar(I0)
-        for idx in eachindex(I0)
-            if abs(C[idx]) > 1e-300
-                exp_term = exp(-C[idx] * Ttot)
-                denom    = b * I0[idx] + (C[idx] - b * I0[idx]) * exp_term
-                denom    = denom + (denom == 0.0) * 1e-300
-                I_out[idx] = C[idx] * I0[idx] / denom
-            else
-                I_out[idx] = 0.0
-            end
-        end
+        # Vectorized replacement for the original per-pixel loop. C is
+        # always >= 0 physically, so `abs(C) > 1e-300` from the scalar
+        # version becomes `C > 1e-300` here. The denom==0 guard and the
+        # C<=1e-300 guard are both branch-free via ifelse.; when C≈0 the
+        # candidate value is 0/tiny≈0 anyway, so this matches the original
+        # logic exactly, just without a per-pixel if/else.
+        exp_term    = exp.(-C .* Ttot)
+        denom       = b .* I0 .+ (C .- b .* I0) .* exp_term
+        denom       = ifelse.(denom .== 0.0, denom .+ 1e-300, denom)
+        I_candidate = C .* I0 ./ denom
+        I_out       = ifelse.(C .> 1e-300, max.(I_candidate, 0.0), zero(eltype(I0)))
         
-        N_out = (C .- b .* I_out) ./ a
+        N_out = max.((C .- b .* I_out) ./ a, 0.0)
     end
     
-    # Clamp numerical negatives
-    N_out = max.(N_out, 0.0)
-    I_out = max.(I_out, 0.0)
-    
     # Compute output field
-    E_out = E_init .* sqrt.(I_out ./ (abs2.(E_init) .+ 1e-12))
+    E_out = E_init .* sqrt.(I_out ./ (I0 .+ 1e-12))
     
     return N_out, E_out
 end
