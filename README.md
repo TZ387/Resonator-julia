@@ -8,12 +8,12 @@ Note that when you run the code, it will need more time for the first run, as th
 
 ## Requirements
 
-- Julia 1.6 or newer  
+- Julia 1.9 or newer (developed and tested on 1.12.x)
 - `FFTW.jl` – Fast Fourier Transforms  
 - `Plots.jl` – visualization  
 - `HDF5.jl` – saving and loading simulation data in `.h5` format  
 - `TimerOutputs.jl` - profiling of the program.
-- `CUDA.jl` - Optional, for performing calculations on NVIDIA graphic card (not yet implemented).
+- `CUDA.jl` - Optional, for performing calculations on an NVIDIA GPU. Currently wired up for the Nd:YAG example only (see "GPU Acceleration" below).
 
 You can see how to set up the package in chapter "5. Set up the package" below.
 
@@ -125,7 +125,7 @@ ResonatorJulia/
 │   ├── resonator_engine.jl             # Main simulation engine
 │   ├── optics.jl                       # Utility functions
 │   ├── plotting.jl                     # Plotting functions
-│   ├── load_sweep.jl                   # run_sweep(), filename helpers
+│   ├── load_sweep.jl                   # run_sweep()/run_sweep_zip()/run_sweep_bisection(), filename helpers
 │   └── save_data.jl                    # HDF5 file save/load
 └── examples/
     ├── qswitch_nd_yag/
@@ -149,8 +149,8 @@ The simulation uses a **separation of concerns** design:
 4. **Configuration** (e.g. `example_ndyag_qswitch.jl`): Sets all numerical parameters —
    the only file a user needs to edit for a standard run; supports keyword overrides so
    individual parameters can be changed from `run_sweep` without touching the file
-5. **Loader** (e.g. `load_sweep.jl`): Provides `run_sweep()` and filename
-   helpers
+5. **Loader** (e.g. `load_sweep.jl`): Provides `run_sweep()` (and the
+   `run_sweep_zip()`/`run_sweep_bisection()` variants) plus filename helpers
 6. **Data I/O** (`save_data.jl`): Saves and loads simulation results, parameters, and
    optical elements to/from an HDF5 file
 7. **Plotting** (`plotting.jl`): Defines the functions for plotting different graphs
@@ -163,6 +163,35 @@ This design makes it easy to:
 - Sweep over parameter ranges with `run_sweep(...)` without touching setup code
 - Add new optical elements without changing existing topologies
 - Save and reload simulation results without re-running the full simulation
+
+## GPU Acceleration
+
+The Nd:YAG example (`example_ndyag_qswitch.jl`) can run its per-pixel field
+and gain-medium computations on an NVIDIA GPU via `CUDA.jl`. Set
+`use_gpu = true` near the bottom of the example file (or pass
+`use_gpu=true` to `main`/`run_sweep`) — this makes `build_elements(...; gpu=true)`
+move every optical element to the GPU, and everything built from those
+elements downstream (`amplify`, `cavity_pass!`, the field arrays)
+follows automatically through broadcasting, with no separate GPU code path.
+
+This requires a CUDA-capable NVIDIA GPU; `CUDA.jl` manages its own CUDA
+toolkit download automatically the first time it's used. GPU support is
+currently wired up for the Nd:YAG topology only — the Er:YAG example
+still runs on CPU.
+
+## Profiling
+
+The simulation engine and the Nd:YAG example are instrumented with
+`TimerOutputs.jl` via the shared timer `to` (exported from
+`ResonatorJulia`). After a run, print the full timing breakdown with:
+
+```julia
+show_full(to)   # full table, not truncated to terminal width
+```
+
+Call `reset_timer!(to)` before a run to clear timings left over from a
+previous one (the Nd:YAG example's `main` does this automatically).
+Profiling instrumentation is currently only present in the Nd:YAG example.
 
 ## Rotating Prism (Er:YAG Topology)
 

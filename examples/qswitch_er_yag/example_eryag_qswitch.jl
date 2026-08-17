@@ -68,7 +68,7 @@ function setup_cavity(params::SimParams; overrides...)
         tau2             = 0.0001,              # upper-level lifetime (s)
         Wcross           = 2.5e-22,             # cross-relaxation coefficient (m³/s)
 
-        # rotating prism sweep (rad), see compute_prism_phase
+        # Rotating Prism sweep (rad), see compute_prism_phase
         prism_alpha_start = -5*3*0.2e-3,
         prism_alpha_end   =  5*3*0.2e-3,
 
