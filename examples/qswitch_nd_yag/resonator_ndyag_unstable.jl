@@ -16,31 +16,33 @@ struct UnstableNdYAGTopology <: ResonatorTopology end
 # GAIN MEDIUM INITIALISATION (engine interface)
 # ============================================================================
 
+"""
+    initialize_gain_medium(::UnstableNdYAGTopology, params, config, elements)
+
+Initialise the 4-level Nd:YAG gain medium as a plain population-inversion
+matrix `N` (upper − lower ≈ upper for a 4-level system). `N_initial` is
+kept for energy bookkeeping in [`extract_inversion_energy`](@ref).
+
+GPU note: no changes needed here — if `elements.gain_aperture` is a
+`CuArray` (`build_elements(...; gpu=true)`), broadcasting a scalar
+against it below produces a `CuArray` automatically, so `N` and
+`N_initial` inherit GPU residency for free.
+"""
 function initialize_gain_medium(::UnstableNdYAGTopology, params::SimParams, config, elements)
-    """
-    Initialise the 4-level Nd:YAG gain medium.
-
-    Returns a plain population-inversion matrix N (upper − lower ≈ upper for 4-level).
-    N_initial is kept for energy bookkeeping in extract_inversion_energy.
-
-    GPU note: no changes needed here. If elements.gain_aperture is a
-    CuArray (build_elements(...; gpu=true)), broadcasting a scalar against
-    it below produces a CuArray automatically — N and N_initial inherit
-    GPU residency for free.
-    """
     N         = params.n0 * config.initial_inversion .* elements.gain_aperture
     N_initial = copy(N)
     return N, N_initial
 end
 
-function extract_inversion_energy(::UnstableNdYAGTopology, N_initial, N_final, params, config)
-    """
-    Energy extracted from the Nd:YAG gain medium over the whole pulse.
+"""
+    extract_inversion_energy(::UnstableNdYAGTopology, N_initial, N_final, params, config)
 
-    Uses the stored difference ΔN integrated over the rod volume.
-    Factor 0.5 accounts for both passes per round-trip; 1/gamma corrects
-    for quantum efficiency.
-    """
+Energy extracted from the Nd:YAG gain medium over the whole pulse, from
+the stored inversion difference `ΔN` integrated over the rod volume.
+Factor `0.5` accounts for both passes per round-trip; `1/gamma` corrects
+for quantum efficiency.
+"""
+function extract_inversion_energy(::UnstableNdYAGTopology, N_initial, N_final, params, config)
     return 0.5 * (1 / params.gamma) *
            sum(N_initial .- N_final) *
            params.h * params.c0 / params.lam *
@@ -52,45 +54,47 @@ end
 # ELEMENT CONSTRUCTION
 # ============================================================================
 
-function build_elements(config, params::SimParams; gpu::Bool=false)
-    """
-    Construct all optical elements for this resonator topology.
+"""
+    build_elements(config, params; gpu=false)
 
-    `gpu=true` moves every element array to the GPU via `cu(...)`.
-    Everything built from these elements later (gain_lens here, N in
-    initialize_gain_medium, E_cw/E_ccw once you seed them the same way)
-    inherits GPU residency automatically through broadcasting — nothing
-    else needs a gpu flag threaded through it.
-    """
+Construct all optical elements for this resonator topology.
+
+`gpu=true` moves every element array to the GPU via `cu(...)`. Everything
+built from these elements later (`gain_lens` here, `N` in
+`initialize_gain_medium`, `E_cw`/`E_ccw` once seeded the same way)
+inherits GPU residency automatically through broadcasting — nothing else
+needs a `gpu` flag threaded through it.
+"""
+function build_elements(config, params::SimParams; gpu::Bool=false)
     to_dev = gpu ? cu : identity
-    
+
     # Computed once here so both the individual fields below and the
     # precomputed gain_lens product (used in cavity_pass!) reuse the same
     # arrays instead of calling aperture()/lens_phase() twice.
     gain_aperture = to_dev(aperture(config.r_rod, 4, params))
     rod_lens      = to_dev(lens_phase(config.f_rod, params))
-    
+
     elements = (
         # Angular filtering for numerical stability
         filter = to_dev(angular_filter(1/(2*params.delta), 100, params)),
-        
+
         # Mirrors
         rear = to_dev(curved_mirror_phase(config.R_rear, params)),
         output = to_dev(curved_mirror_phase(config.R_out, params)),
         output_refl = to_dev(gaussian_mirror_reflection(
-            config.R0_gauss, 
-            config.R_edge_gauss,     
-            config.w_gauss, 
-            config.gauss_order, 
-            config.gauss_x_offset,    
-            config.gauss_y_offset,    
+            config.R0_gauss,
+            config.R_edge_gauss,
+            config.w_gauss,
+            config.gauss_order,
+            config.gauss_x_offset,
+            config.gauss_y_offset,
             params)),
-        
+
         # Propagation phase factors
         prop_d1 = to_dev(phase_propagator(config.d1, 1.0, params)),
         prop_d2 = to_dev(phase_propagator(config.d2, 1.0, params)),
         prop_rod = to_dev(phase_propagator(config.dpal, config.nrod, params)),
-        
+
         # Gain medium
         gain_aperture = gain_aperture,
         rod_lens = rod_lens,
@@ -99,11 +103,11 @@ function build_elements(config, params::SimParams; gpu::Bool=false)
         # commutes, so the product can be built once here instead of being
         # recomputed as two separate passes/allocations on every cavity_pass! call)
         gain_lens = gain_aperture .* rod_lens,
-        
+
         # Output coupling optics
         out_lens = to_dev(lens_phase(config.f_out_lens, params)),
     )
-    
+
     return elements
 end
 
@@ -111,6 +115,15 @@ end
 # SINGLE CAVITY PASS
 # ============================================================================
 
+"""
+    cavity_pass!(::UnstableNdYAGTopology, E_first, E_second, N, elements,
+                 loss_factor, params, config, iteration=0)
+
+One complete cavity pass with both beams:
+
+- `E_first`:  output mirror → d1 → rod (amplified) → d2 → rear mirror
+- `E_second`: rear mirror → d2 → rod (amplified) → d1 → output coupling
+"""
 function cavity_pass!(
     ::UnstableNdYAGTopology,
     E_first,       # First beam (output→rear)
@@ -122,12 +135,6 @@ function cavity_pass!(
     config,
     iteration::Int = 0   # unused for Nd:YAG, present for interface compatibility
 )
-    """
-    Single complete cavity pass with both beams.
-
-    E_first:  Output mirror → d1 → rod (amplified) → d2 → rear mirror
-    E_second: Rear mirror → d2 → rod (amplified) → d1 → output coupling
-    """
     @timeit to "cavity_pass" begin
     # === First beam: Output mirror → rear mirror ===
     @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1, elements.filter)
@@ -167,33 +174,36 @@ end
 # GAIN MEDIUM DYNAMICS
 # ============================================================================
 
+"""
+    amplify(N, E, aperture_mask, params, config)
+
+Amplify field `E` through the gain medium using the exact analytic
+solution of the two-equation rate system (logistic reduction) rather
+than numerical integration:
+
+    df/dt = a*f*N,   dN/dt = -b*f*N
+
+Correct Nd:YAG coefficients, integrated over the rod transit time
+`config.Tpal`:
+
+    a = sigma * c0 / nrod
+    b = 2 * sigma * c0 / nrod
+
+GPU note: rewritten to avoid two constructs that don't parallelize —
+(1) a per-pixel comprehension calling `rand()` one element at a time,
+and (2) a manual `for idx in eachindex(...)` loop, which requires scalar
+indexing. CUDA.jl disallows scalar indexing on CuArrays by default (a
+silent one-thread-at-a-time killer if allowed), so both are replaced
+with vectorized, branch-free broadcasts using `ifelse.`. This version is
+backend-agnostic: it runs correctly on plain CPU Arrays too, so no
+separate CPU/GPU code path is needed.
+"""
 function amplify(N, E, aperture_mask, params::SimParams, config)
-    """
-    Amplify electromagnetic field through gain medium using analytic solution
-    of the two-equation system (logistic reduction).
-
-    Rate equations:   df/dt = a*f*N,   dN/dt = -b*f*N
-
-    Correct Nd:YAG coefficients (integrated over rod transit time Tpal):
-        a = sigma * c0 / nrod
-        b = 2 * sigma * c0 / nrod
-        Ttot = Tpal   (rate equations apply only inside the rod)
-
-    GPU note: rewritten to avoid two constructs that don't parallelize —
-    (1) the original per-pixel comprehension calling `rand()` one element
-    at a time, and (2) the manual `for idx in eachindex(...)` loop, which
-    requires scalar indexing into I0/C/I_out. CUDA.jl disallows scalar
-    indexing on CuArrays by default (it's a silent one-thread-at-a-time
-    killer if allowed), so both are replaced with fully vectorized,
-    branch-free broadcasts using `ifelse.`. This version is backend-
-    agnostic: it runs correctly on plain CPU Arrays too, so no separate
-    CPU/GPU code path is needed.
-    """
     # Physical parameters (corrected)
     a    = params.sig * params.c0 / config.nrod
     b    = 2.0 * params.sig * params.c0 / config.nrod
     Ttot = config.Tpal
-    
+
     # Add spontaneous emission.
     # `similar(aperture_mask, Float64)` allocates on whatever backend
     # aperture_mask lives on (CuArray or Array); `rand!` fills it with one
@@ -202,11 +212,11 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
     theta        = rand!(similar(aperture_mask, Float64))
     random_phase = ifelse.(aperture_mask .> 0.1, cis.(2π .* theta), zero(ComplexF64))
     E_init = E .+ sqrt.(max.(N, 0.0) .* config.Tpal / params.Tfluor / 100) .* random_phase
-    
+
     # Initial conditions
     I0 = abs2.(E_init)
     N0 = max.(N, 0.0)
-    
+
     # Solve for I_out and N_out
     # Note: a and b share the same base factor (sigma*c0/nrod), so they are
     # either both zero or both nonzero — degenerate single-coefficient cases
@@ -218,7 +228,7 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         # General case: conserved quantity C = b*I + a*N
         # (C ≥ 0 for physical inputs; C = 0 only when both I0 and N0 are zero)
         C = b .* I0 .+ a .* N0
-        
+
         # Vectorized replacement for the original per-pixel loop. C is
         # always >= 0 physically, so `abs(C) > 1e-300` from the scalar
         # version becomes `C > 1e-300` here. The denom==0 guard and the
@@ -230,13 +240,13 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         denom       = ifelse.(denom .== 0.0, denom .+ 1e-300, denom)
         I_candidate = C .* I0 ./ denom
         I_out       = ifelse.(C .> 1e-300, max.(I_candidate, 0.0), zero(eltype(I0)))
-        
+
         N_out = max.((C .- b .* I_out) ./ a, 0.0)
     end
-    
+
     # Compute output field
     E_out = E_init .* sqrt.(I_out ./ (I0 .+ 1e-12))
-    
+
     return N_out, E_out
 end
 
@@ -244,30 +254,33 @@ end
 # CONFIGURATION VALIDATION
 # ============================================================================
 
+"""
+    validate_config(config)
+
+Check that all parameters required by this topology are present in
+`config`, raising an error listing any that are missing.
+"""
 function validate_config(config)
-    """
-    Check that all required parameters are present for this topology.
-    """
     required = [
         :d1, :d2, :r_rod, :dpal, :nrod,
         :R_rear, :R_out,
         :R0_gauss, :R_edge_gauss, :w_gauss, :gauss_order,
         :gauss_x_offset, :gauss_y_offset,
-        :f_rod, :f_out_lens, 
+        :f_rod, :f_out_lens,
         :loss, :loss_modulation, :initial_inversion,
         :Tres, :Tpal,
         :max_time, :max_iterations, :progress_interval
     ]
-    
+
     missing_fields = [field for field in required if !haskey(config, field)]
-    
+
     if !isempty(missing_fields)
         error("Configuration missing required fields: $(missing_fields)")
     end
-    
+
     if !isa(config.loss_modulation, Function)
         error("config.loss_modulation must be a function")
     end
-    
+
     return true
 end

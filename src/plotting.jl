@@ -21,13 +21,14 @@ gr()  # set GR backend
 # MAIN PLOTTING FUNCTIONS
 # ============================================================================
 
+"""
+    plot_power_vs_time(results, config)
+
+Plot output power vs time (top) and Q-switch loss modulation (bottom).
+"""
 function plot_power_vs_time(results, config)
-    """
-    Plot output power vs time and loss modulation
-    """
-    
     plt = plot(layout=(2,1), size=(800, 600))
-    
+
     # Power vs time
     plot!(plt[1], results.time, results.power,
           xlabel="Time (ns)",
@@ -35,7 +36,7 @@ function plot_power_vs_time(results, config)
           title="Output Power vs Time (E_total=$(round(sum(results.power)*config.Tres, sigdigits=3)) J)",
           legend=false,
           linewidth=2)
-    
+
     # Loss modulation
     plot!(plt[2], results.time, results.loss,
           xlabel="Time (ns)",
@@ -45,26 +46,28 @@ function plot_power_vs_time(results, config)
           linewidth=2,
           color=:red,
           ylims=(0, 1))
-    
+
     return plt
 end
 
+"""
+    plot_beam_profiles(results, params)
+
+Plot near-field and far-field intensity heatmaps side by side, annotated
+with beam diameter / divergence from [`spatial_moment`](@ref) and
+[`angular_moment`](@ref).
+"""
 function plot_beam_profiles(results, params)
-    """
-    Plot near-field and far-field intensity profiles
-    """
-    
-    # Calculate beam parameters using refactored functions
     spatial_x, spatial_y = spatial_moment(results.intensity_NF, params)
     angular_x, angular_y = angular_moment(fftshift(results.intensity_FF), params)
-    
+
     dx = 4 * sqrt(spatial_x)
     dy = 4 * sqrt(spatial_y)
     theta_x = 4 * sqrt(angular_x) * params.lam
     theta_y = 4 * sqrt(angular_y) * params.lam
-    
+
     plt = plot(layout=(1,2), size=(1000, 400))
-    
+
     # Near-field
     heatmap!(plt[1], results.intensity_NF,
              title="Near-Field Profile\ndx=$(round(dx*1000, digits=2)) mm, dy=$(round(dy*1000, digits=2)) mm",
@@ -72,7 +75,7 @@ function plot_beam_profiles(results, params)
              colorbar=true,
              xlabel="x (pixels)",
              ylabel="y (pixels)")
-    
+
     # Far-field
     ff_shifted = fftshift(results.intensity_FF)
     heatmap!(plt[2], ff_shifted,
@@ -81,22 +84,24 @@ function plot_beam_profiles(results, params)
              colorbar=true,
              xlabel="fx (pixels)",
              ylabel="fy (pixels)")
-    
+
     return plt
 end
 
+"""
+    plot_beam_cross_sections(results, params)
+
+Plot 1D cross-sections through the center row of the near-field and
+far-field profiles.
+"""
 function plot_beam_cross_sections(results, params)
-    """
-    Plot 1D cross-sections through the center of NF and FF profiles
-    """
-    
     n = size(results.intensity_NF, 1)
     center = div(n, 2)
-    
+
     x = range(-params.interval/2, params.interval/2, length=n) .* 1000  # mm
-    
+
     plt = plot(layout=(2,1), size=(800, 600))
-    
+
     # Near-field cross-section
     plot!(plt[1], x, results.intensity_NF[center, :],
           xlabel="Position (mm)",
@@ -104,7 +109,7 @@ function plot_beam_cross_sections(results, params)
           title="Near-Field Profile (x cross-section)",
           legend=false,
           linewidth=2)
-    
+
     # Far-field cross-section
     ff_profile = fftshift(results.intensity_FF)
     plot!(plt[2], 1:n, ff_profile[center, :],
@@ -114,17 +119,19 @@ function plot_beam_cross_sections(results, params)
           legend=false,
           linewidth=2,
           color=:red)
-    
+
     return plt
 end
 
+"""
+    plot_3d_profile(results, params; field=:NF)
+
+3D surface plot of the near-field (`field=:NF`) or far-field (`:FF`)
+intensity profile.
+"""
 function plot_3d_profile(results, params; field=:NF)
-    """
-    Create 3D surface plot of beam profile
-    """
-    
     profile = field == :NF ? results.intensity_NF : fftshift(results.intensity_FF)
-    
+
     plt = surface(profile,
                   xlabel="x (pixels)",
                   ylabel="y (pixels)",
@@ -133,23 +140,20 @@ function plot_3d_profile(results, params; field=:NF)
                   camera=(30, 30),
                   size=(700, 600),
                   colorbar=true)
-    
+
     return plt
 end
 
+"""
+    plot_energy_analysis(results, config)
+
+Plot cumulative output energy vs time, with dual y-axes: absolute
+energy in mJ (left) and fraction of total energy extracted in % (right).
+"""
 function plot_energy_analysis(results, config)
-    """
-    Plot cumulative energy extraction and energy efficiency
-    
-    Shows total output energy evolution during pulse as a single plot with
-    dual y-axes: absolute cumulative energy (mJ, left) and fraction of total
-    energy extracted (%, right)
-    """
-    
-    # Calculate cumulative energy
     cumulative_energy = cumsum(results.power) .* config.Tres
     total_energy = cumulative_energy[end]
-    
+
     plt = plot(results.time, cumulative_energy .* 1000,  # Convert to mJ
                xlabel="Time (ns)",
                ylabel="Cumulative Energy (mJ)",
@@ -159,7 +163,7 @@ function plot_energy_analysis(results, config)
                color=:blue,
                ylims=(0, total_energy * 1000),
                size=(800, 500))
-    
+
     # Same curve, right-axis in percent of total — ylims are set proportionally
     # to the left axis (0 to total_energy) so the two curves overlap exactly
     plot!(twinx(plt), results.time, 100 .* cumulative_energy ./ total_energy,
@@ -168,19 +172,19 @@ function plot_energy_analysis(results, config)
           linewidth=2,
           color=:green,
           ylims=(0, 100))
-    
+
     return plt
 end
 
+"""
+    plot_far_field_3d(results, params)
+
+3D surface plot of the far-field profile on a log scale (complements
+`plot_3d_profile(...; field=:NF)`).
+"""
 function plot_far_field_3d(results, params)
-    """
-    Create 3D surface plot of far-field profile
-    
-    Complements the near-field 3D view
-    """
-    
     ff_profile = fftshift(results.intensity_FF)
-    
+
     plt = surface(log10.(ff_profile .+ 1),  # Log scale for better visualization
                   xlabel="fx (pixels)",
                   ylabel="fy (pixels)",
@@ -189,32 +193,23 @@ function plot_far_field_3d(results, params)
                   camera=(30, 30),
                   size=(700, 600),
                   colorbar=true)
-    
+
     return plt
 end
 
+"""
+    plot_all_results(results, params, config, filepath="")
+
+Generate and display the full set of plots for one simulation run: power
+vs time, energy analysis, near/far-field profiles and cross-sections,
+and 3D near/far-field surfaces.
+
+If `filepath` is non-empty, each figure is also saved as a numbered PNG
+under that directory (created if it doesn't exist).
+"""
 function plot_all_results(results, params, config, filepath="")
-    """
-    Generate all main plots for simulation results
-    
-    Creates:
-    - Power vs time + loss modulation
-    - Energy analysis and cumulative output
-    - Near-field and far-field profiles
-    - Beam cross-sections
-    - 3D near-field and far-field profiles
-    - Beam quality metrics
-    
-    Args:
-        results: Simulation results from run_simulation
-        params: Physical parameters (SimParams)
-        config: Cavity configuration from setup_cavity
-        filepath: Optional directory path for saving figures. If empty, figures are not saved.
-                  Use "./" to save in current directory.
-    """
-    
     println("\nGenerating plots...")
-    
+
     # Main plots
     p1 = plot_power_vs_time(results, config)
     p2 = plot_energy_analysis(results, config)
@@ -222,7 +217,7 @@ function plot_all_results(results, params, config, filepath="")
     p4 = plot_beam_cross_sections(results, params)
     p5 = plot_3d_profile(results, params, field=:NF)
     p6 = plot_far_field_3d(results, params)
-    
+
     # Display
     display(p1)
     display(p2)
@@ -236,7 +231,7 @@ function plot_all_results(results, params, config, filepath="")
         mkpath(filepath)  # Ensure directory exists
         # Ensure filepath ends with a separator
         save_path = endswith(filepath, ['/', '\\']) ? filepath : filepath * "/"
-        
+
         savefig(p1, save_path * "01_power_vs_time.png")
         savefig(p2, save_path * "02_energy_analysis.png")
         savefig(p3, save_path * "03_beam_profiles.png")
@@ -244,7 +239,7 @@ function plot_all_results(results, params, config, filepath="")
         savefig(p5, save_path * "05_3d_nf_profile.png")
         savefig(p6, save_path * "06_3d_ff_profile.png")
     end
-    
-    return (power=p1, energy=p2, profiles=p3, cross_sections=p4, 
+
+    return (power=p1, energy=p2, profiles=p3, cross_sections=p4,
             profile_3d_nf=p5, profile_3d_ff=p6)
 end

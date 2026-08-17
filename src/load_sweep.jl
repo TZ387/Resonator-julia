@@ -1,6 +1,14 @@
 # load_sweep.jl
 # Included by the example file. Not needed for users to edit, but you can if you want to customize the behavior of the example.
 
+"""
+    run_sweep(pairs::Pair{Symbol}...; save_results=true) -> Vector
+
+Run `Main.main` once for every combination in the Cartesian product of
+the given parameter vectors, e.g.
+`run_sweep(:R_rear => [1.0, 2.0], :loss => [0.05, 0.1])` runs all
+2×2 = 4 combinations. Returns the results in combination order.
+"""
 function run_sweep(pairs::Pair{Symbol}...; save_results=true)
     keys_   = [p.first  for p in pairs]
     values_ = [p.second for p in pairs]
@@ -29,6 +37,14 @@ function run_sweep(pairs::Pair{Symbol}...; save_results=true)
     return all_results
 end
 
+"""
+    run_sweep_zip(pairs::Pair{Symbol}...; save_results=true) -> Vector
+
+Like [`run_sweep`](@ref), but pairs values by index instead of taking
+the Cartesian product: all value vectors must have the same length, and
+run `i` overrides each parameter with its `i`-th value. Useful for
+sweeping several correlated parameters together.
+"""
 function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
     keys_   = [p.first  for p in pairs]
     values_ = [p.second for p in pairs]
@@ -62,6 +78,19 @@ function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
     return all_results
 end
 
+"""
+    run_sweep_bisection(min_inversion, max_inversion, energy_interval,
+                         pairs::Pair{Symbol}...; save_results=true, max_steps=50)
+        -> (results, bisection_values)
+
+Like [`run_sweep`](@ref), but `initial_inversion` is not fixed: for each
+parameter combination it is bisected within
+`[min_inversion, max_inversion]` until the resulting pulse energy falls
+inside `energy_interval = (Emin, Emax)`, or `max_steps` is reached.
+Combinations where even the interval endpoints can't reach the target
+energy are skipped. Returns the accepted result for each combination
+together with the inversion value that produced it.
+"""
 function run_sweep_bisection(
     min_inversion,
     max_inversion,
@@ -195,6 +224,14 @@ end
 
 
 
+"""
+    _build_filename(base, overrides; ext=".h5")
+
+Build an output filename by appending `key_value` for each override,
+e.g. `_build_filename("results/run", (; R_rear=2.0))` returns
+`"results/run__R_rear_2.0.h5"`. Returns `base * ext` unchanged when
+`overrides` is empty.
+"""
 function _build_filename(base::String, overrides::NamedTuple; ext=".h5")
     if isempty(overrides)
         return base * ext

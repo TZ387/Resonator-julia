@@ -8,24 +8,24 @@ include("resonator_eryag_prism.jl")
 # PHYSICAL PARAMETERS
 # ============================================================================
 
-function setup_parameters(; overrides...)    # ← add ; overrides...
-    n        = 2^8
-    interval = 0.018
+function setup_parameters(; overrides...)
+    n        = 2^8                  # grid points (256×256)
+    interval = 0.018                # grid width (m)
     delta    = interval / (n - 1)
 
-    lam = 2.940e-6
+    lam = 2.940e-6                  # wavelength (m)
     k   = 2π / lam
 
     c0     = 3e8
     h      = 6.62e-34
-    sig    = 4.6e-24
-    n0     = 1.38e26
-    Tfluor = 100e-6
-    gamma  = 1.2
+    sig    = 4.6e-24                # stimulated emission cross-section (m²)
+    n0     = 1.38e26                # Er ion density (ions/m³)
+    Tfluor = 100e-6                 # upper-level lifetime (s)
+    gamma  = 1.2                    # quantum efficiency
 
     base   = (n=n, interval=interval, delta=delta, lam=lam, k=k,
               sig=sig, c0=c0, n0=n0, h=h, Tfluor=Tfluor, gamma=gamma)
-    merged = merge(base, NamedTuple(overrides))   # ← apply overrides
+    merged = merge(base, NamedTuple(overrides))
 
     return SimParams(merged.n, merged.interval, merged.delta, merged.lam,
                      merged.k, merged.sig, merged.c0, merged.n0, merged.h,
@@ -36,37 +36,50 @@ end
 # RESONATOR CONFIGURATION
 # ============================================================================
 
-function setup_cavity(params::SimParams; overrides...)    # ← add ; overrides...
+function setup_cavity(params::SimParams; overrides...)
     base_config = (
-        loss             = 0.05,
-        d1               = 0.0324,
-        d2               = 0.07,
-        dpal             = 0.090,
-        nrod             = 1.82,
-        r_rod            = 0.002,
-        R_rear           = 1.26,
-        R_out            = -10000.0,
+        loss             = 0.05,               # cavity round-trip loss
+
+        # geometry
+        d1               = 0.0324,             # output mirror → gain medium (m)
+        d2               = 0.07,                # gain medium exit → rear mirror (m)
+        dpal             = 0.090,               # gain medium length (m)
+        nrod             = 1.82,                # YAG refractive index
+        r_rod            = 0.002,               # rod aperture radius (m)
+
+        # mirror curvatures
+        R_rear           = 1.26,                # rear mirror ROC (m, concave +)
+        R_out            = -10000.0,            # output mirror ROC (m, ~flat)
+
+        # Gaussian output coupling
         R0_gauss         = 0.86,
         R_edge_gauss     = 0.0,
-        w_gauss          = 0.1,
+        w_gauss          = 0.1,                 # beam waist (m)
         gauss_order      = 5,
         gauss_x_offset   = 0.0,
         gauss_y_offset   = 0.0,
-        f_rod            = 65.0,
-        alfa7            = 0.04,
-        beta2            = 0.2,
-        tau1             = 0.004,
-        tau2             = 0.0001,
-        Wcross           = 2.5e-22,
+
+        f_rod            = 65.0,                # thermal lens focal length (m)
+
+        # 3-level gain medium (rate equation coefficients, see amplify_eryag)
+        alfa7            = 0.04,                # ground-state absorption coefficient
+        beta2            = 0.2,                 # stimulated emission coefficient
+        tau1             = 0.004,               # lower-level lifetime (s)
+        tau2             = 0.0001,              # upper-level lifetime (s)
+        Wcross           = 2.5e-22,             # cross-relaxation coefficient (m³/s)
+
+        # rotating prism sweep (rad), see compute_prism_phase
         prism_alpha_start = -5*3*0.2e-3,
         prism_alpha_end   =  5*3*0.2e-3,
-        initial_inversion = 0.014,
-        max_time          = 2250e-9,
-        max_iterations    = 1500,
-        progress_interval = 50,
+
+        initial_inversion = 0.014,              # initial population inversion
+
+        max_time          = 2250e-9,            # simulation end time (s)
+        max_iterations    = 1500,               # maximum cavity passes
+        progress_interval = 50,                 # print progress every N passes
     )
 
-    base_config = merge(base_config, NamedTuple(overrides))   # ← apply overrides
+    base_config = merge(base_config, NamedTuple(overrides))
 
     config = merge(base_config, (
         f_out_lens = -2 * base_config.R_out,

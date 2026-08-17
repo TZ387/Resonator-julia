@@ -20,6 +20,13 @@ using FFTW, Printf
 # PARAMETER STRUCTURE
 # ============================================================================
 
+"""
+    SimParams
+
+Physical and numerical parameters shared by every topology: grid,
+wavelength, gain medium, and physical constants. Built by each example's
+`setup_parameters(...)`.
+"""
 struct SimParams
     # Grid parameters
     n::Int

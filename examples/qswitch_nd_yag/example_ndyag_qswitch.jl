@@ -162,4 +162,4 @@ results = Base.invokelatest(main; use_gpu=use_gpu);
 #     :R_rear => [5.0, 7.0],
 # );
 
-nothing # surpress REPL output
+nothing # suppress REPL output
