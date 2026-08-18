@@ -34,6 +34,18 @@ function propagate(field, phase_factor, angular_filt,
 end
 
 """
+    propagate(field, spectral_factor; fft_plan=plan_fft(field), ifft_plan=plan_ifft(field))
+
+Same angular-spectrum propagation, but for a caller that has already fused
+its phase propagator and angular filter into one `spectral_factor` (both
+are static for the whole simulation, so multiplying them together once up
+front avoids doing it again on every call).
+"""
+function propagate(field, spectral_factor; fft_plan=plan_fft(field), ifft_plan=plan_ifft(field))
+    return ifft_plan * (fft_plan * field .* spectral_factor)
+end
+
+"""
     phase_propagator(dz, n_medium, params)
 
 Phase factor for free-space propagation over distance `dz`. Each plane

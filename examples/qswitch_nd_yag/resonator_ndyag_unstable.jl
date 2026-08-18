@@ -82,29 +82,45 @@ function build_elements(config, params::SimParams; gpu::Bool=false)
     # even though to_dev/cu demotes real arrays like gain_aperture to Float32.
     fft_sample = similar(gain_aperture, ComplexF64)
 
+    # Angular filter, computed once here so it can be fused directly into
+    # each propagator below instead of being multiplied in on every single
+    # propagate() call.
+    filt = to_dev(angular_filter(1/(2*params.delta), 100, params))
+
+    # Also computed once here so the sqrt()s below can reuse it, since it's
+    # otherwise the same static array recomputed inside cavity_pass! twice
+    # every pass for the output-coupling split.
+    output_refl = to_dev(gaussian_mirror_reflection(
+        config.R0_gauss,
+        config.R_edge_gauss,
+        config.w_gauss,
+        config.gauss_order,
+        config.gauss_x_offset,
+        config.gauss_y_offset,
+        params))
+
     elements = (
         fft_plan = plan_fft(fft_sample),
         ifft_plan = plan_ifft(fft_sample),
 
         # Angular filtering for numerical stability
-        filter = to_dev(angular_filter(1/(2*params.delta), 100, params)),
+        filter = filt,
 
         # Mirrors
         rear = to_dev(curved_mirror_phase(config.R_rear, params)),
         output = to_dev(curved_mirror_phase(config.R_out, params)),
-        output_refl = to_dev(gaussian_mirror_reflection(
-            config.R0_gauss,
-            config.R_edge_gauss,
-            config.w_gauss,
-            config.gauss_order,
-            config.gauss_x_offset,
-            config.gauss_y_offset,
-            params)),
+        output_refl = output_refl,
+        # Precomputed since output_refl is static but was otherwise put
+        # through sqrt.() twice on every single cavity_pass! call
+        sqrt_refl  = sqrt.(output_refl),
+        sqrt_trans = sqrt.(1.0 .- output_refl),
 
-        # Propagation phase factors
-        prop_d1 = to_dev(phase_propagator(config.d1, 1.0, params)),
-        prop_d2 = to_dev(phase_propagator(config.d2, 1.0, params)),
-        prop_rod = to_dev(phase_propagator(config.dpal, config.nrod, params)),
+        # Propagation phase factors, pre-fused with the angular filter above
+        # (both static for the whole simulation) so cavity_pass! multiplies
+        # by one combined spectral factor per propagate() call instead of two.
+        prop_d1  = to_dev(phase_propagator(config.d1, 1.0, params)) .* filt,
+        prop_d2  = to_dev(phase_propagator(config.d2, 1.0, params)) .* filt,
+        prop_rod = to_dev(phase_propagator(config.dpal, config.nrod, params)) .* filt,
 
         # Gain medium
         gain_aperture = gain_aperture,
@@ -148,33 +164,34 @@ function cavity_pass!(
 )
     @timeit to "cavity_pass" begin
     # === First beam: Output mirror → rear mirror ===
-    @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1, elements.filter, elements.fft_plan, elements.ifft_plan)
+    @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
     # gain_aperture .* rod_lens fused into precomputed gain_lens; .*= is an
     # in-place, fused broadcast (no intermediate allocation, single pass)
     E_first .*= elements.gain_lens
-    @timeit to "prop_rod (first)" E_first = propagate(E_first, elements.prop_rod, elements.filter, elements.fft_plan, elements.ifft_plan)
+    @timeit to "prop_rod (first)" E_first = propagate(E_first, elements.prop_rod; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
 
     @timeit to "amplify (first)" N, E_first = amplify(N, E_first, elements.gain_aperture, params, config)
 
     # rod_lens, gain_aperture, loss_factor all fused into one in-place pass
     E_first .*= elements.gain_lens .* loss_factor
-    @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2, elements.filter, elements.fft_plan, elements.ifft_plan)
+    @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
     E_first = elements.rear .* E_first
 
     # === Second beam: Rear mirror → output coupling ===
-    @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2, elements.filter, elements.fft_plan, elements.ifft_plan)
+    @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
     # loss_factor, gain_aperture, rod_lens fused into one in-place pass
     E_second .*= loss_factor .* elements.gain_lens
-    @timeit to "prop_rod (second)" E_second = propagate(E_second, elements.prop_rod, elements.filter, elements.fft_plan, elements.ifft_plan)
+    @timeit to "prop_rod (second)" E_second = propagate(E_second, elements.prop_rod; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
 
     @timeit to "amplify (second)" N, E_second = amplify(N, E_second, elements.gain_aperture, params, config)
 
     E_second .*= elements.gain_lens
-    @timeit to "prop_d1 (second)" E_second = propagate(E_second, elements.prop_d1, elements.filter, elements.fft_plan, elements.ifft_plan)
+    @timeit to "prop_d1 (second)" E_second = propagate(E_second, elements.prop_d1; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
 
-    # Output coupling
-    E_out    = elements.out_lens .* E_second .* sqrt.(1.0 .- elements.output_refl)
-    E_second = E_second .* sqrt.(elements.output_refl) .* elements.output
+    # Output coupling (sqrt_trans/sqrt_refl precomputed in build_elements,
+    # since output_refl is static but this runs on every single pass)
+    E_out    = elements.out_lens .* E_second .* elements.sqrt_trans
+    E_second = E_second .* elements.sqrt_refl .* elements.output
 
     end
 
