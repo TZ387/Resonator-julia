@@ -5,6 +5,7 @@ Unstable Resonator Topology - qswitch Nd:YAG Configuration
 """
 
 using Random: rand!
+using FFTW: plan_fft, plan_ifft
 
 # ============================================================================
 # TOPOLOGY DEFINITION
@@ -74,7 +75,17 @@ function build_elements(config, params::SimParams; gpu::Bool=false)
     gain_aperture = to_dev(aperture(config.r_rod, 4, params))
     rod_lens      = to_dev(lens_phase(config.f_rod, params))
 
+    # FFT/IFFT plans, built once here and reused by every propagate() call in
+    # cavity_pass! instead of replanning (cuFFT/FFTW) on every single call.
+    # Sample must be ComplexF64 on the same backend as gain_aperture: fields
+    # (E_cw/E_ccw) are always ComplexF64 (see _zeros_like in resonator_engine.jl),
+    # even though to_dev/cu demotes real arrays like gain_aperture to Float32.
+    fft_sample = similar(gain_aperture, ComplexF64)
+
     elements = (
+        fft_plan = plan_fft(fft_sample),
+        ifft_plan = plan_ifft(fft_sample),
+
         # Angular filtering for numerical stability
         filter = to_dev(angular_filter(1/(2*params.delta), 100, params)),
 
@@ -137,29 +148,29 @@ function cavity_pass!(
 )
     @timeit to "cavity_pass" begin
     # === First beam: Output mirror → rear mirror ===
-    @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1, elements.filter)
+    @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1, elements.filter, elements.fft_plan, elements.ifft_plan)
     # gain_aperture .* rod_lens fused into precomputed gain_lens; .*= is an
     # in-place, fused broadcast (no intermediate allocation, single pass)
     E_first .*= elements.gain_lens
-    @timeit to "prop_rod (first)" E_first = propagate(E_first, elements.prop_rod, elements.filter)
+    @timeit to "prop_rod (first)" E_first = propagate(E_first, elements.prop_rod, elements.filter, elements.fft_plan, elements.ifft_plan)
 
     @timeit to "amplify (first)" N, E_first = amplify(N, E_first, elements.gain_aperture, params, config)
 
     # rod_lens, gain_aperture, loss_factor all fused into one in-place pass
     E_first .*= elements.gain_lens .* loss_factor
-    @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2, elements.filter)
+    @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2, elements.filter, elements.fft_plan, elements.ifft_plan)
     E_first = elements.rear .* E_first
 
     # === Second beam: Rear mirror → output coupling ===
-    @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2, elements.filter)
+    @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2, elements.filter, elements.fft_plan, elements.ifft_plan)
     # loss_factor, gain_aperture, rod_lens fused into one in-place pass
     E_second .*= loss_factor .* elements.gain_lens
-    @timeit to "prop_rod (second)" E_second = propagate(E_second, elements.prop_rod, elements.filter)
+    @timeit to "prop_rod (second)" E_second = propagate(E_second, elements.prop_rod, elements.filter, elements.fft_plan, elements.ifft_plan)
 
     @timeit to "amplify (second)" N, E_second = amplify(N, E_second, elements.gain_aperture, params, config)
 
     E_second .*= elements.gain_lens
-    @timeit to "prop_d1 (second)" E_second = propagate(E_second, elements.prop_d1, elements.filter)
+    @timeit to "prop_d1 (second)" E_second = propagate(E_second, elements.prop_d1, elements.filter, elements.fft_plan, elements.ifft_plan)
 
     # Output coupling
     E_out    = elements.out_lens .* E_second .* sqrt.(1.0 .- elements.output_refl)

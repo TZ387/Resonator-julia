@@ -109,9 +109,20 @@ function _save_elements(fid, elements)
     g = create_group(fid, "elements")
     attrs(g)["description"] = "Optical element arrays (phase maps, propagators, apertures)"
 
+    skipped = String[]
     for (k, v) in pairs(elements)
         key = string(k)
-        _write_array(g, key, v)
+        if v isa AbstractArray
+            _write_array(g, key, v)
+        else
+            # e.g. FFT plans: not array data, and cheap to rebuild via
+            # build_elements() on load, so just record that they were skipped.
+            push!(skipped, key)
+        end
+    end
+
+    if !isempty(skipped)
+        attrs(g)["skipped_non_array_fields"] = join(skipped, ", ")
     end
 end
 
@@ -231,14 +242,14 @@ function _load_group(group)
 
         if obj isa HDF5.Group
             # Sub-group: complex array, tuple of arrays, or generic nested group
-            if haskey(attrs(obj), "complex") && read(attrs(obj)["complex"]) == 1
+            if haskey(attrs(obj), "complex") && attrs(obj)["complex"] == 1
                 # ComplexF64 array stored as real + imag datasets
                 re = read(obj["real"])
                 im_part = read(obj["imag"])
                 push!(pairs_vec, sym => complex.(re, im_part))
             elseif haskey(attrs(obj), "tuple_length")
                 # Tuple of arrays, e.g. Er:YAG final_inversion = (n1, n2)
-                n = read(attrs(obj)["tuple_length"])
+                n = attrs(obj)["tuple_length"]
                 components = ntuple(i -> _read_component(obj, "component_$i"), n)
                 push!(pairs_vec, sym => components)
             else
@@ -257,7 +268,7 @@ end
 """Read one component of a stored tuple, handling complex arrays transparently."""
 function _read_component(group, name::String)
     obj = group[name]
-    if obj isa HDF5.Group && haskey(attrs(obj), "complex") && read(attrs(obj)["complex"]) == 1
+    if obj isa HDF5.Group && haskey(attrs(obj), "complex") && attrs(obj)["complex"] == 1
         return complex.(read(obj["real"]), read(obj["imag"]))
     else
         return read(obj)

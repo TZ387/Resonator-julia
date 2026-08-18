@@ -14,16 +14,23 @@ using FFTW, LinearAlgebra
 # ============================================================================
 
 """
-    propagate(field, phase_factor, angular_filt)
+    propagate(field, phase_factor, angular_filt, fft_plan=plan_fft(field), ifft_plan=plan_ifft(field))
 
 Propagate `field` one step via the angular spectrum method: FFT to
 frequency domain, apply `phase_factor` and `angular_filt`, then inverse
 FFT back to the spatial domain.
+
+`fft_plan`/`ifft_plan` let a caller that invokes this repeatedly on
+same-size/same-backend fields (e.g. `cavity_pass!` in a simulation loop)
+pass in plans built once up front, avoiding cuFFT/FFTW replanning on
+every call. Callers that don't care (e.g. one-off use) can omit them,
+at the cost of replanning each call as before.
 """
-function propagate(field, phase_factor, angular_filt)
-    spectrum = fft(field)
+function propagate(field, phase_factor, angular_filt,
+                    fft_plan=plan_fft(field), ifft_plan=plan_ifft(field))
+    spectrum = fft_plan * field
     filtered = spectrum .* phase_factor .* angular_filt
-    return ifft(filtered)
+    return ifft_plan * filtered
 end
 
 """
