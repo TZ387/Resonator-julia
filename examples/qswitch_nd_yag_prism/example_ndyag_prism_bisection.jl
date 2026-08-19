@@ -198,8 +198,8 @@ sweep_pairs = (
     0.01200, 0.01225, 0.01250, 0.01275, 0.01300, 0.01325, 0.01350, 0.01375,
     0.01400, 0.01425, 0.01450, 0.01475, 0.01500],
     :R0_gauss => [0.13,0.3,0.5,0.7],
-    :prism_alpha_start    => [0.002, 0.0025,
-    0.003, 0.0035],
+    :prism_alpha_start    => [0.000, 0.00025,
+    0.0005, 0.00075],
     # Fixed (length-1) so it doesn't add extra sweep points — just forwards
     # `use_gpu` into every main(...) call above via the overrides splat.
     :use_gpu => [use_gpu]
@@ -230,7 +230,12 @@ crosscheck_pairs  = filter(p -> p.first != :initial_inversion, sweep_pairs)
 crosscheck_keys   = [p.first  for p in crosscheck_pairs]
 crosscheck_values = [p.second for p in crosscheck_pairs]
 
-alt_bisection_values = NamedTuple[]   # 16 * 6 = 96 entries
+alt_bisection_values = NamedTuple[]   # 16 * 6 = 96 entries, one per (example, line)
+
+# Simpler companion view: one entry per example (16 total), each holding just
+# the 6 (line, alt_bisection_value, actual_bisection_value, difference)
+# results for that example, without the point1/point2 detail above.
+alt_bisection_values_simple = NamedTuple[]
 
 combo_idx = 0
 for combo in Iterators.product(crosscheck_values...)
@@ -250,6 +255,8 @@ for combo in Iterators.product(crosscheck_values...)
 
     points = collect(zip(inversions, energies))   # (inv_a,E_a), (inv_b,E_b), (inv_c,E_c), (inv_d,E_d)
 
+    example_lines = NamedTuple[]
+
     for ((p, q), name) in zip(crosscheck_pair_idx, crosscheck_pair_name)
         x1, y1 = points[p]
         x2, y2 = points[q]
@@ -266,6 +273,34 @@ for combo in Iterators.product(crosscheck_values...)
             actual_bisection_value  = b,
             difference               = alt_value - b,
         ))
+
+        push!(example_lines, (
+            line                    = name,
+            alt_bisection_value     = alt_value,
+            actual_bisection_value  = b,
+            difference              = alt_value - b,
+        ))
+    end
+
+    push!(alt_bisection_values_simple, (
+        example_index = combo_idx,
+        overrides     = combo_overrides,
+        lines         = example_lines,
+    ))
+end
+
+# Quick human-readable printout of the simplified view, e.g.:
+#
+# Example 1: overrides = (R0_gauss = 0.13, prism_alpha_start = 0.002, use_gpu = true)
+#   a-b) alt_bisection_value = 0.0064339, actual_bisection_value = 0.005625, difference = 0.0008089
+#   a-c) alt_bisection_value = 0.0062034, actual_bisection_value = 0.005625, difference = 0.0005784
+#   ...
+for entry in alt_bisection_values_simple
+    println("\nExample $(entry.example_index): overrides = $(entry.overrides)")
+    for l in entry.lines
+        println("  $(l.line)) alt_bisection_value = $(l.alt_bisection_value), ",
+                "actual_bisection_value = $(l.actual_bisection_value), ",
+                "difference = $(l.difference)")
     end
 end
 
