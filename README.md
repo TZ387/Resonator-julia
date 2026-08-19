@@ -215,6 +215,8 @@ Both the Er:YAG resonator and the Nd:YAG resonator in `qswitch_nd_yag_prism/` in
 
 In the simulation this is modelled as a time-varying tilt phase applied to the field at the rear mirror on each round-trip (see `compute_prism_phase` in `resonator_eryag_prism.jl` and `resonator_ndyag_prism.jl`). The tilt angle `alpha` sweeps linearly from `prism_alpha_start` to `prism_alpha_end` over the total number of iterations, which is derived automatically from `max_time` and `Tres` so the sweep stays consistent if those parameters are changed. Both endpoints are set in the example's config file under the `Rotating Prism` block. In `qswitch_nd_yag_prism/`, `compute_prism_phase` is also GPU-aware: since the prism phase is recomputed every pass rather than built once in `build_elements`, it matches its backend (CPU/GPU) to `elements.filter` on each call instead of inheriting residency automatically.
 
+> **Note:** In `qswitch_nd_yag_prism/`, both `example_ndyag_prism_sweep.jl` and `example_ndyag_prism_bisection.jl` currently force `prism_alpha_end = prism_alpha_start`, so the prism is held at a static tilt angle rather than actually rotated — these examples are focused on sweeping/bisecting for the stimulated-emission threshold at a fixed prism angle. The underlying topology code still supports rotating the prism during a run; only these two config files currently pin it static.
+
 ## Analytical Solution Used in the Nd:YAG `amplify` Function
 
 Both Nd:YAG examples (`qswitch_nd_yag/` and `qswitch_nd_yag_prism/`) share the same `amplify` function and gain medium dynamics: a simplified pair of coupled rate equations:
