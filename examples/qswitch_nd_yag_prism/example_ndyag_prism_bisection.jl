@@ -181,11 +181,11 @@ function compute_intercepts(bisection_values, lnR)
     return intercepts
 end
 
-results, bisection_values = Base.invokelatest(run_sweep_bisection, 0.000, 0.012, [0.01, 0.03],
+sweep_pairs = (
     # :prism_alpha_start    => [-0.001, -0.0005, 0, 0.0005, 0.001],
     # :initial_inversion => [0.009, 0.0107, 0.012]
-    #:initial_inversion => [0.000, 0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035, 
-    #0.004, 0.0045, 0.005, 0.0055, 0.006, 0.0065, 0.007, 0.0075, 0.008, 
+    #:initial_inversion => [0.000, 0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035,
+    #0.004, 0.0045, 0.005, 0.0055, 0.006, 0.0065, 0.007, 0.0075, 0.008,
     #0.0085, 0.009, 0.0095, 0.01],
     # :d2 => [0.15],
     :initial_inversion => [
@@ -198,13 +198,75 @@ results, bisection_values = Base.invokelatest(run_sweep_bisection, 0.000, 0.012,
     0.01200, 0.01225, 0.01250, 0.01275, 0.01300, 0.01325, 0.01350, 0.01375,
     0.01400, 0.01425, 0.01450, 0.01475, 0.01500],
     :R0_gauss => [0.13,0.3,0.5,0.7],
-    :prism_alpha_start    => [0.002, 0.0025, 
+    :prism_alpha_start    => [0.002, 0.0025,
     0.003, 0.0035],
     # Fixed (length-1) so it doesn't add extra sweep points — just forwards
     # `use_gpu` into every main(...) call above via the overrides splat.
     :use_gpu => [use_gpu]
-);
+)
+
+results, bisection_values = Base.invokelatest(run_sweep_bisection, 0.000, 0.012, [0.01, 0.03], sweep_pairs...);
 
 n_values = -compute_intercepts(bisection_values, lnR)
+
+# ============================================================================
+# ALTERNATIVE BISECTION VALUES VIA LINEAR EXTRAPOLATION
+# ============================================================================
+# For each of the 16 examples covered by run_sweep_bisection above, run
+# run_sweep at four fixed multiples of the bisection value found for that
+# example (1.25x, 1.5x, 1.75x, 2x). Every pair among those four
+# (initial_inversion, Eout) points defines a line; extrapolating it to
+# Eout = 0 gives an alternative estimate of the bisection value. With 4
+# points there are 6 such pairs (a-b, a-c, a-d, b-c, b-d, c-d), so this
+# yields 16 * 6 = 96 alternative bisection values in total.
+
+crosscheck_fractions = (1/4, 2/4, 3/4, 4/4)
+crosscheck_pair_idx  = [(1,2), (1,3), (1,4), (2,3), (2,4), (3,4)]
+crosscheck_pair_name = ["a-b", "a-c", "a-d", "b-c", "b-d", "c-d"]
+
+# Same parameter combinations run_sweep_bisection iterated over, in the same
+# order, so combo index i lines up with bisection_values[i].
+crosscheck_pairs  = filter(p -> p.first != :initial_inversion, sweep_pairs)
+crosscheck_keys   = [p.first  for p in crosscheck_pairs]
+crosscheck_values = [p.second for p in crosscheck_pairs]
+
+alt_bisection_values = NamedTuple[]   # 16 * 6 = 96 entries
+
+combo_idx = 0
+for combo in Iterators.product(crosscheck_values...)
+    global combo_idx += 1
+
+    combo_overrides = NamedTuple{Tuple(crosscheck_keys)}(combo)
+    b = bisection_values[combo_idx]
+
+    inversions = [b * (1 + f) for f in crosscheck_fractions]   # a, b, c, d
+
+    println("\n[Cross-check $(combo_idx)/$(length(bisection_values))] ", combo_overrides,
+            "  bisection_value=$(b)")
+
+    fixed_pairs = Tuple(k => [v] for (k, v) in pairs(combo_overrides))
+    sweep_results = Base.invokelatest(run_sweep, :initial_inversion => inversions, fixed_pairs...)
+    energies = [r.energy for r in sweep_results]
+
+    points = collect(zip(inversions, energies))   # (inv_a,E_a), (inv_b,E_b), (inv_c,E_c), (inv_d,E_d)
+
+    for ((p, q), name) in zip(crosscheck_pair_idx, crosscheck_pair_name)
+        x1, y1 = points[p]
+        x2, y2 = points[q]
+
+        alt_value = x1 - y1 * (x2 - x1) / (y2 - y1)
+
+        push!(alt_bisection_values, (
+            example_index          = combo_idx,
+            overrides               = combo_overrides,
+            line                     = name,
+            point1                   = (initial_inversion = x1, output_energy = y1),
+            point2                   = (initial_inversion = x2, output_energy = y2),
+            alt_bisection_value     = alt_value,
+            actual_bisection_value  = b,
+            difference               = alt_value - b,
+        ))
+    end
+end
 
 nothing # surpress REPL output
