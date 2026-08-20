@@ -198,8 +198,8 @@ sweep_pairs = (
     0.01200, 0.01225, 0.01250, 0.01275, 0.01300, 0.01325, 0.01350, 0.01375,
     0.01400, 0.01425, 0.01450, 0.01475, 0.01500],
     :R0_gauss => [0.13,0.3,0.5,0.7],
-    :prism_alpha_start    => [0.000, 0.00025,
-    0.0005, 0.00075],
+    :prism_alpha_start    => [0.001, 0.00125, 
+    0.0015, 0.00175],
     # Fixed (length-1) so it doesn't add extra sweep points — just forwards
     # `use_gpu` into every main(...) call above via the overrides splat.
     :use_gpu => [use_gpu]
@@ -220,7 +220,7 @@ n_values = -compute_intercepts(bisection_values, lnR)
 # points there are 6 such pairs (a-b, a-c, a-d, b-c, b-d, c-d), so this
 # yields 16 * 6 = 96 alternative bisection values in total.
 
-crosscheck_fractions = (1/4, 2/4, 3/4, 4/4)
+crosscheck_fractions = (1/8, 2/8, 3/8, 4/8)
 crosscheck_pair_idx  = [(1,2), (1,3), (1,4), (2,3), (2,4), (3,4)]
 crosscheck_pair_name = ["a-b", "a-c", "a-d", "b-c", "b-d", "c-d"]
 

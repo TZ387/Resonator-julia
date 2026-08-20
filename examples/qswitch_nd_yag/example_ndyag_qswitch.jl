@@ -147,7 +147,7 @@ end
 # The definition for run_sweep is in load_nd_yag.jl, which is included at the top of this file.
 
 # Single default run:
-use_gpu = false   # set true to run the simulation on the GPU via CUDA.jl
+use_gpu = true   # set true to run the simulation on the GPU via CUDA.jl
 results = Base.invokelatest(main; use_gpu=use_gpu);
 
 # Parameter sweep — uncomment and comment out the line above to use:
