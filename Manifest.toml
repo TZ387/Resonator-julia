@@ -2,7 +2,7 @@
 
 julia_version = "1.12.6"
 manifest_format = "2.0"
-project_hash = "bab0e89ff187afb34f4ee20a8188edcb6ce7d3f8"
+project_hash = "0b50e14bcc858cce8c7c4ca9a1f93c581c8009d3"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -1063,7 +1063,7 @@ uuid = "ae029012-a4dd-5104-9daa-d747884805df"
 version = "1.3.1"
 
 [[deps.ResonatorJulia]]
-deps = ["CUDA", "FFTW", "HDF5", "LinearAlgebra", "Plots", "Printf", "TimerOutputs"]
+deps = ["CUDA", "FFTW", "HDF5", "LinearAlgebra", "Plots", "Printf", "Random", "TimerOutputs"]
 path = "."
 uuid = "1dcdcaac-3aab-42ae-9aae-592bf7e4fba6"
 version = "0.1.0"

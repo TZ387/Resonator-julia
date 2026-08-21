@@ -120,6 +120,9 @@ ResonatorJulia/
 ├── Manifest.toml                       # Exact resolved dependency versions (auto-generated)
 ├── README.md                           # Instructions
 ├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── tests.yml                   # Runs `Pkg.test()` on every push/PR
 ├── src/
 │   ├── ResonatorJulia.jl               # Package entry point and exports
 │   ├── resonator_engine.jl             # Main simulation engine
@@ -127,17 +130,22 @@ ResonatorJulia/
 │   ├── plotting.jl                     # Plotting functions
 │   ├── load_sweep.jl                   # run_sweep()/run_sweep_zip()/run_sweep_bisection(), filename helpers
 │   └── save_data.jl                    # HDF5 file save/load
-└── examples/
-    ├── qswitch_nd_yag/
-    │   ├── example_ndyag_qswitch.jl    # User config: parameters, cavity setup, entry point
-    │   └── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology
-    ├── qswitch_er_yag/
-    │   ├── example_eryag_qswitch.jl    # User config: parameters, cavity setup, entry point
-    │   └── resonator_eryag_prism.jl    # Er:YAG rotating prism topology
-    └── qswitch_nd_yag_prism/
-        ├── example_ndyag_prism_sweep.jl     # User config + entry point (parameter sweep)
-        ├── example_ndyag_prism_bisection.jl # User config + entry point (bisection sweep)
-        └── resonator_ndyag_prism.jl         # Nd:YAG unstable resonator topology + rotating prism
+├── examples/
+│   ├── qswitch_nd_yag/
+│   │   ├── example_ndyag_qswitch.jl    # User config: parameters, cavity setup, entry point
+│   │   ├── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology
+│   │   └── compare_gpu_cpu.jl          # Manual gpu=true vs gpu=false parity check
+│   ├── qswitch_er_yag/
+│   │   ├── example_eryag_qswitch.jl    # User config: parameters, cavity setup, entry point
+│   │   └── resonator_eryag_prism.jl    # Er:YAG rotating prism topology
+│   └── qswitch_nd_yag_prism/
+│       ├── example_ndyag_prism_sweep.jl     # User config + entry point (parameter sweep)
+│       ├── example_ndyag_prism_bisection.jl # User config + entry point (bisection sweep)
+│       └── resonator_ndyag_prism.jl         # Nd:YAG unstable resonator topology + rotating prism
+└── test/
+    ├── Project.toml                    # Test-only dependencies
+    ├── runtests.jl                     # Test entry point (`Pkg.test()`)
+    └── test_ndyag_qswitch.jl           # Tests for example_ndyag_qswitch.jl
 ```
 
 See "Example Folders" below for what distinguishes the three example folders.
@@ -184,6 +192,11 @@ This requires a CUDA-capable NVIDIA GPU; `CUDA.jl` manages its own CUDA
 toolkit download automatically the first time it's used. GPU support is
 currently wired up for the Nd:YAG topology only — the Er:YAG example
 still runs on CPU.
+
+`examples/qswitch_nd_yag/compare_gpu_cpu.jl` runs several trials on each
+backend and prints summary statistics, as a manual sanity check that
+`gpu=true` and `gpu=false` agree beyond expected run-to-run noise — useful
+after changing `optics.jl`, `resonator_engine.jl`, or `amplify`.
 
 ## Profiling
 
@@ -234,3 +247,40 @@ where `C = b f₀ + a N₀`. When `C ≈ 0` (both field and inversion are neglig
 This avoids RK4 integration inside the rod — no stiffness concerns, no per-step loops — and gives exact gain evolution each cavity pass.
 
 > **Note:** The more complex Er:YAG topology cannot be reduced to this two-equation form and uses a Runge-Kutta 4th-order solver instead.
+
+## Running Tests
+
+This section is for contributors changing the simulation code, not for
+normal use — if you're just running examples and experimenting with
+parameters, you can ignore it entirely.
+
+Automated tests live in `test/`, one file per example (mirroring
+`examples/`), added incrementally as examples get a test written for them
+rather than all at once. Run the full suite from the repository root:
+
+```julia
+using Pkg
+Pkg.activate(".")
+Pkg.test()
+```
+
+or, from a regular terminal (not the Julia REPL):
+
+```powershell
+julia --project=. -e "using Pkg; Pkg.test()"
+```
+
+Tests always run on CPU (`gpu=false`), so they work on any machine —
+including CI, which has no GPU. GPU code paths still need manual
+verification on a CUDA-capable machine (see "GPU Acceleration" above).
+
+The Nd:YAG Q-switch simulation reseeds spontaneous emission with `rand()`
+on every cavity pass, so pulse energy, peak power, and beam quality vary
+run-to-run — there's no seed control. `test/test_ndyag_qswitch.jl` runs the
+simulation several times and checks each run against physically-motivated
+bounds (e.g. pulse energy and peak power within a generous but
+regression-catching range) rather than exact values. Follow the same
+statistical-bounds pattern for tests of other stochastic examples.
+
+Every push and pull request also runs the suite via GitHub Actions
+(`.github/workflows/tests.yml`).

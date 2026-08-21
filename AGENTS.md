@@ -39,10 +39,25 @@ Other conventions:
 
 ## Running and verifying changes
 
-- There is no automated test suite in this repository. Verify a change by
-  running the relevant example (e.g. `example_ndyag_qswitch.jl`) and
-  sanity-checking the output (pulse energy, timing, plots) against a prior
-  run rather than assuming a `pkg test` step exists.
+- **Do not proactively write a test.** Writing a new example and writing its
+  test (`test/test_<name>.jl`) are separate, independently-requested tasks —
+  tests are added later, deliberately, not automatically alongside a new or
+  changed example. Only add/edit a test file when the user explicitly asks
+  for one; don't treat "I added/changed an example" as an implicit request to
+  also test it, even if the pattern below would be easy to apply.
+- `test/` has an automated test suite (one file per example, mirroring
+  `examples/`; see README's "Running Tests"). Run it with
+  `julia --project=. -e "using Pkg; Pkg.test()"`. It always runs on CPU
+  (`gpu=false`), since CI has no GPU — a GPU-path change still needs manual
+  verification (see below). When adding a test for a new example, follow
+  `test/test_ndyag_qswitch.jl`'s pattern: if the simulation involves any
+  `rand()`/`randn()` noise seeding (check the topology's `amplify`/gain-medium
+  function), assert physically-motivated bounds across several runs rather
+  than exact values — most examples in this repo are stochastic this way.
+  Beyond the test suite, still verify a change by running the relevant
+  example directly and sanity-checking the output (pulse energy, timing,
+  plots) against a prior run when the change needs closer inspection than
+  the test's bounds check gives you.
 - First run in a fresh Julia session is slow (REPL/JIT warm-up per
   README). If running scripts from the CLI rather than an interactive REPL,
   expect this cost on every invocation and account for it when deciding
@@ -51,7 +66,10 @@ Other conventions:
   from the repo root — don't redo this on every run.
 - GPU code paths (`use_gpu=true`) can only be exercised on a CUDA-capable
   machine. If you can't verify a GPU-path change by running it, say so
-  explicitly rather than silently skipping verification.
+  explicitly rather than silently skipping verification. When you can,
+  `examples/qswitch_nd_yag/compare_gpu_cpu.jl` runs both backends and prints
+  summary statistics — useful for checking a change to `optics.jl`,
+  `resonator_engine.jl`, or `amplify` didn't introduce a GPU/CPU divergence.
 - Plots only render correctly inside VS Code's editor (per README's "Notes
   on Visualization" — other plotting backends are blocked by admin-rights
   restrictions on the dev machines). Don't treat a plot that fails to display
