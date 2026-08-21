@@ -3,6 +3,8 @@
 # Edit the parameters below, then run the file to sweep with run_sweep(...).
 
 using ResonatorJulia
+using CUDA            # required for the use_gpu flag below (build_elements(...; gpu=true))
+
 include("resonator_ndyag_prism.jl")
 
 # ============================================================================
@@ -10,8 +12,8 @@ include("resonator_ndyag_prism.jl")
 # ============================================================================
 
 function setup_parameters(; overrides...)
-    n        = 4*2^8                  # grid points (256×256)
-    interval = 2*0.018                # grid width (m)
+    n        = 2^8                  # grid points (256×256)
+    interval = 0.018                # grid width (m)
     delta    = interval / (n - 1)
 
     lam = 1.064e-6                  # wavelength (m)
@@ -53,12 +55,10 @@ end
 # RESONATOR CONFIGURATION
 # ============================================================================
 
-function setup_cavity(params::SimParams; overrides...)
+function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
     base_config = (
         loss             = 0.05,              # cavity round-trip loss
         loss_modulation = qswitch_loss_modulation,
-
-        # device_convert  = USE_GPU ? CuArray : identity,
 
         # geometry
         d1   = 0.08,                          # output mirror → gain medium (m)
@@ -104,7 +104,7 @@ function setup_cavity(params::SimParams; overrides...)
     ))
 
     validate_config(config)
-    elements = build_elements(config, params)
+    elements = build_elements(config, params; gpu=gpu)
     return config, elements
 end
 
@@ -112,7 +112,7 @@ end
 # MAIN FUNCTION
 # ============================================================================
 
-function main(; save_results=true, overrides...)
+function main(; save_results=true, use_gpu=false, overrides...)
     println("\n" * "="^60)
     if isempty(overrides)
         println("Q-Switched Nd:YAG Unstable Resonator")
@@ -120,10 +120,11 @@ function main(; save_results=true, overrides...)
         tag = join(["$(k)=$(v)" for (k, v) in pairs(NamedTuple(overrides))], ", ")
         println("Q-Switched Nd:YAG Unstable Resonator  [$(tag)]")
     end
+    println("Device: ", use_gpu ? "GPU (CUDA.jl)" : "CPU")
     println("="^60)
 
     params           = setup_parameters(; overrides...)
-    config, elements = setup_cavity(params; overrides...)
+    config, elements = setup_cavity(params; gpu=use_gpu, overrides...)
     topology         = UnstableNdYAGTopology()
     results          = run_simulation(params, config, elements, topology)
 
@@ -150,23 +151,28 @@ end
 # Parameter sweep — uncomment and comment out the line above to use:
 #
 
+use_gpu = false # set true to run every sweep evaluation on the GPU via CUDA.jl
+
 results = Base.invokelatest(run_sweep,
     # :prism_alpha_start    => [-0.001, -0.0005, 0, 0.0005, 0.001],
     # :initial_inversion => [0.009, 0.0107, 0.012]
-    #:initial_inversion => [0.000, 0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035, 
-    #0.004, 0.0045, 0.005, 0.0055, 0.006, 0.0065, 0.007, 0.0075, 0.008, 
+    #:initial_inversion => [0.000, 0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035,
+    #0.004, 0.0045, 0.005, 0.0055, 0.006, 0.0065, 0.007, 0.0075, 0.008,
     #0.0085, 0.009, 0.0095, 0.01],
-    #:initial_inversion => [
-    #0.00000, 0.00025, 0.00050, 0.00075, 0.00100, 0.00125, 0.00150, 0.00175,
-    #0.00200, 0.00225, 0.00250, 0.00275, 0.00300, 0.00325, 0.00350, 0.00375,
-    #0.00400, 0.00425, 0.00450, 0.00475, 0.00500, 0.00525, 0.00550, 0.00575,
-    #0.00600, 0.00625, 0.00650, 0.00675, 0.00700, 0.00725, 0.00750, 0.00775,
-    #0.00800, 0.00825, 0.00850, 0.00875, 0.00900, 0.00925, 0.00950, 0.00975,
-    #0.01000, 0.01025, 0.01050, 0.01075, 0.01100, 0.01125, 0.01150, 0.01175,
-    #0.01200, 0.01225, 0.01250, 0.01275, 0.01300, 0.01325, 0.01350, 0.01375,
-    #0.01400, 0.01425, 0.01450, 0.01475, 0.01500],
+    :initial_inversion => [
+    0.00000, 0.00025, 0.00050, 0.00075, 0.00100, 0.00125, 0.00150, 0.00175,
+    0.00200, 0.00225, 0.00250, 0.00275, 0.00300, 0.00325, 0.00350, 0.00375,
+    0.00400, 0.00425, 0.00450, 0.00475, 0.00500, 0.00525, 0.00550, 0.00575,
+    0.00600, 0.00625, 0.00650, 0.00675, 0.00700, 0.00725, 0.00750, 0.00775,
+    0.00800, 0.00825, 0.00850, 0.00875, 0.00900, 0.00925, 0.00950, 0.00975,
+    0.01000, 0.01025, 0.01050, 0.01075, 0.01100, 0.01125, 0.01150, 0.01175,
+    0.01200, 0.01225, 0.01250, 0.01275, 0.01300, 0.01325, 0.01350, 0.01375,
+    0.01400, 0.01425, 0.01450, 0.01475, 0.01500],
     :R0_gauss => [0.13,0.3,0.5,0.7],
-    :prism_alpha_start    => [0.00275]
+    :prism_alpha_start    => [0.00075],
+    # Fixed (length-1) so it doesn't add extra sweep points — just forwards
+    # `use_gpu` into every main(...) call above via the overrides splat.
+    :use_gpu => [use_gpu]
 );
 
 nothing # surpress REPL output
