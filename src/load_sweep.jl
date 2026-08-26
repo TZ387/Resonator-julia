@@ -2,14 +2,18 @@
 # Included by the example file. Not needed for users to edit, but you can if you want to customize the behavior of the example.
 
 """
-    run_sweep(pairs::Pair{Symbol}...; save_results=true) -> Vector
+    run_sweep(f, pairs::Pair{Symbol}...; save_results=true) -> Vector
 
-Run `Main.main` once for every combination in the Cartesian product of
-the given parameter vectors, e.g.
-`run_sweep(:R_rear => [1.0, 2.0], :loss => [0.05, 0.1])` runs all
-2×2 = 4 combinations. Returns the results in combination order.
+Call `f` once for every combination in the Cartesian product of the
+given parameter vectors, e.g.
+`run_sweep(main, :R_rear => [1.0, 2.0], :loss => [0.05, 0.1])` runs all
+2×2 = 4 combinations of `main`. Returns the results in combination order.
+
+`f` is typically the example file's `main` function — pass it explicitly
+(rather than this function reaching for a global `main`) so `run_sweep`
+works for any driver function with a matching keyword-argument signature.
 """
-function run_sweep(pairs::Pair{Symbol}...; save_results=true)
+function run_sweep(f, pairs::Pair{Symbol}...; save_results=true)
     keys_   = [p.first  for p in pairs]
     values_ = [p.second for p in pairs]
     total   = prod(length(v) for v in values_)
@@ -27,7 +31,7 @@ function run_sweep(pairs::Pair{Symbol}...; save_results=true)
         run_idx  += 1
         overrides = NamedTuple{Tuple(keys_)}(combo)
         println("\n[Sweep $(run_idx)/$(total)]")
-        push!(all_results, Base.invokelatest(Main.main; save_results=save_results, overrides...))
+        push!(all_results, f(; save_results=save_results, overrides...))
     end
 
     println("\n" * "="^60)
@@ -38,14 +42,14 @@ function run_sweep(pairs::Pair{Symbol}...; save_results=true)
 end
 
 """
-    run_sweep_zip(pairs::Pair{Symbol}...; save_results=true) -> Vector
+    run_sweep_zip(f, pairs::Pair{Symbol}...; save_results=true) -> Vector
 
 Like [`run_sweep`](@ref), but pairs values by index instead of taking
 the Cartesian product: all value vectors must have the same length, and
 run `i` overrides each parameter with its `i`-th value. Useful for
 sweeping several correlated parameters together.
 """
-function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
+function run_sweep_zip(f, pairs::Pair{Symbol}...; save_results=true)
     keys_   = [p.first  for p in pairs]
     values_ = [p.second for p in pairs]
 
@@ -68,7 +72,7 @@ function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
     for i in 1:total
         overrides = NamedTuple{Tuple(keys_)}(Tuple(v[i] for v in values_))
         println("\n[Sweep $(i)/$(total)]")
-        push!(all_results, Base.invokelatest(Main.main; save_results=save_results, overrides...))
+        push!(all_results, f(; save_results=save_results, overrides...))
     end
 
     println("\n" * "="^60)
@@ -79,7 +83,7 @@ function run_sweep_zip(pairs::Pair{Symbol}...; save_results=true)
 end
 
 """
-    run_sweep_bisection(min_inversion, max_inversion, energy_interval,
+    run_sweep_bisection(f, min_inversion, max_inversion, energy_interval,
                          pairs::Pair{Symbol}...; save_results=true, max_steps=50)
         -> (results, bisection_values)
 
@@ -92,6 +96,7 @@ energy are skipped. Returns the accepted result for each combination
 together with the inversion value that produced it.
 """
 function run_sweep_bisection(
+    f,
     min_inversion,
     max_inversion,
     energy_interval,
@@ -129,8 +134,7 @@ function run_sweep_bisection(
 
         println("\n[Sweep $(run_idx)/$(total)]")
 
-        evaluate(inv) = Base.invokelatest(
-            Main.main;
+        evaluate(inv) = f(;
             save_results=save_results,
             overrides...,
             initial_inversion=inv

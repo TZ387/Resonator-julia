@@ -148,7 +148,8 @@ end
 # ENTRY POINT
 # ============================================================================
 
-# The definition for run_sweep is in load_nd_yag.jl, which is included at the top of this file.
+# run_sweep is defined in src/load_sweep.jl, part of ResonatorJulia (see
+# `using ResonatorJulia` above).
 
 # test/test_ndyag_qswitch.jl sets RESONATOR_SKIP_AUTORUN before `include`-ing
 # this file, so it can reuse setup_parameters/setup_cavity/main without
@@ -156,17 +157,17 @@ end
 if !@isdefined(RESONATOR_SKIP_AUTORUN)
 
 # Single default run:
-use_gpu = true   # set true to run the simulation on the GPU via CUDA.jl
-results = Base.invokelatest(main; use_gpu=use_gpu);
+use_gpu = false   # set true to run the simulation on the GPU via CUDA.jl
+results = main(; use_gpu=use_gpu);
 
 # Parameter sweep — uncomment and comment out the line above to use:
 #
-# results = Base.invokelatest(run_sweep,
+# results = run_sweep(main,
 #     :R_rear            => collect(1.0:1.0:7.0),
 #     :initial_inversion => [0.0107, 0.0117, 0.0127],
 # );
 #
-# results = Base.invokelatest(run_sweep,
+# results = run_sweep(main,
 #     :Qt0    => [30e-9, 50e-9, 70e-9],
 #     :R_rear => [5.0, 7.0],
 # );

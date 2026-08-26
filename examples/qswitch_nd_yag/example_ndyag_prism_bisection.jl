@@ -142,10 +142,11 @@ end
 # ENTRY POINT
 # ============================================================================
 
-# The definitions for main and run_sweep are in load_nd_yag.jl, which is included at the top of this file.
+# run_sweep and run_sweep_bisection are defined in src/load_sweep.jl, part of
+# ResonatorJulia (see `using ResonatorJulia` above).
 
 # Single default run:
-# results = Base.invokelatest(main);
+# results = main();
 
 # Parameter sweep — uncomment and comment out the line above to use:
 #
@@ -204,7 +205,7 @@ sweep_pairs = (
     :use_gpu => [use_gpu]
 )
 
-results, bisection_values = Base.invokelatest(run_sweep_bisection, 0.000, 0.012, [0.01, 0.03], sweep_pairs...);
+results, bisection_values = run_sweep_bisection(main, 0.000, 0.012, [0.01, 0.03], sweep_pairs...);
 
 n_values = -compute_intercepts(bisection_values, lnR)
 
@@ -249,7 +250,7 @@ for combo in Iterators.product(crosscheck_values...)
             "  bisection_value=$(b)")
 
     fixed_pairs = Tuple(k => [v] for (k, v) in pairs(combo_overrides))
-    sweep_results = Base.invokelatest(run_sweep, :initial_inversion => inversions, fixed_pairs...)
+    sweep_results = run_sweep(main, :initial_inversion => inversions, fixed_pairs...)
     energies = [r.energy for r in sweep_results]
 
     points = collect(zip(inversions, energies))   # (inv_a,E_a), (inv_b,E_b), (inv_c,E_c), (inv_d,E_d)

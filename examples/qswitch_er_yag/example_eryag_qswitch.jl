@@ -128,11 +128,11 @@ end
 # ============================================================================
 
 # Single default run:
-results = Base.invokelatest(main);
+results = main();
 
 # Parameter sweep — uncomment and comment out the line above to use:
 #
-# results = Base.invokelatest(run_sweep,
+# results = run_sweep(main,
 #     :R_rear => [1.0, 1.26, 2.0],
 #     :initial_inversion => [0.010, 0.014],
 # );

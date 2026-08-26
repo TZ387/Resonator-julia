@@ -142,17 +142,18 @@ end
 # ENTRY POINT
 # ============================================================================
 
-# The definitions for main and run_sweep are in load_nd_yag.jl, which is included at the top of this file.
+# run_sweep is defined in src/load_sweep.jl, part of ResonatorJulia (see
+# `using ResonatorJulia` above).
 
 # Single default run:
-# results = Base.invokelatest(main);
+# results = main();
 
 # Parameter sweep — uncomment and comment out the line above to use:
 #
 
 use_gpu = false # set true to run every sweep evaluation on the GPU via CUDA.jl
 
-results = Base.invokelatest(run_sweep,
+results = run_sweep(main,
     # :prism_alpha_start    => [-0.001, -0.0005, 0, 0.0005, 0.001],
     # :initial_inversion => [0.009, 0.0107, 0.012]
     #:initial_inversion => [0.000, 0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035,
