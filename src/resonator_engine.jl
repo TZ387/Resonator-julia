@@ -90,8 +90,28 @@ Loss modulation (Q-switching) is handled transparently by the engine via
 each pass; otherwise the cavity runs fully open. Topologies do not need to
 concern themselves with this — they always receive the already-computed
 scalar `loss_factor` in `cavity_pass!`.
+
+`cavity_pass!`, `initialize_gain_medium`, and `extract_inversion_energy` are
+declared below as empty generic functions and exported by `ResonatorJulia`,
+so a topology file implements them by adding methods to these *same*
+functions, not by defining new same-named ones. That requires
+`import ResonatorJulia: cavity_pass!, initialize_gain_medium, extract_inversion_energy`
+at the top of the topology file — plain `using ResonatorJulia` only brings a
+name into scope for *reading*; Julia requires an explicit `import` before a
+bare `function f(...)` definition extends it instead of silently shadowing
+it with an unrelated same-named function.
 """
 abstract type ResonatorTopology end
+
+# Interface stubs (zero methods): each topology file adds a method to these
+# via `import ResonatorJulia: cavity_pass!, initialize_gain_medium,
+# extract_inversion_energy` followed by a plain `function ... end` — see the
+# docstring above. Declaring them here (rather than letting topology files
+# create same-named functions of their own in Main) means `run_simulation`
+# below can call them as ordinary, unqualified generic functions.
+function cavity_pass! end
+function initialize_gain_medium end
+function extract_inversion_energy end
 
 # ============================================================================
 # MAIN SIMULATION ENGINE
@@ -113,7 +133,7 @@ function run_simulation(
     E_ccw = _zeros_like(elements.filter, ComplexF64)
     
     # Initialize gain medium via topology dispatch
-    @timeit to "initialize_gain_medium" N, N_initial = Main.initialize_gain_medium(topology, params, config, elements)
+    @timeit to "initialize_gain_medium" N, N_initial = initialize_gain_medium(topology, params, config, elements)
     
     # Initialize recording arrays
     power_history = Float64[]
@@ -139,7 +159,7 @@ function run_simulation(
         effective_loss = _effective_loss(config, time)
         # Forward: E_cw goes first, E_ccw goes second
         @timeit to "forward_pass" begin
-        E_cw, E_ccw, N, E_out = Main.cavity_pass!(
+        E_cw, E_ccw, N, E_out = cavity_pass!(
             topology, E_cw, E_ccw, N, elements, sqrt(effective_loss), params, config, iteration)
         
         I_out = abs2.(E_out) .* normalization
@@ -160,7 +180,7 @@ function run_simulation(
         effective_loss = _effective_loss(config, time)
         # Backward: E_ccw goes first, E_cw goes second (swapped arguments)
         @timeit to "backward_pass" begin
-        E_ccw, E_cw, N, E_out = Main.cavity_pass!(
+        E_ccw, E_cw, N, E_out = cavity_pass!(
             topology, E_ccw, E_cw, N, elements, sqrt(effective_loss), params, config, iteration)
         
         I_out = abs2.(E_out) .* normalization
@@ -296,8 +316,11 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
     
     # Print medium extraction energy only when the topology implements it.
     # (Output energy from the field is already shown in the plots via plot_energy_analysis.)
-    if hasmethod(Main.extract_inversion_energy, typeof.((topology, N_initial, N_final, params, config)))
-        extracted_energy = Main.extract_inversion_energy(topology, N_initial, N_final, params, config)
+    # extract_inversion_energy is a package-level stub (see ResonatorTopology
+    # docstring) that always exists, so hasmethod here can never throw
+    # UndefVarError even for a topology that implements zero methods of it.
+    if hasmethod(extract_inversion_energy, typeof.((topology, N_initial, N_final, params, config)))
+        extracted_energy = extract_inversion_energy(topology, N_initial, N_final, params, config)
         println("Energy extracted from medium: ", @sprintf("%.3e J", extracted_energy))
     end
 end

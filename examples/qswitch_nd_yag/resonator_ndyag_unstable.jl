@@ -7,6 +7,12 @@ Unstable Resonator Topology - qswitch Nd:YAG Configuration
 using Random: rand!
 using FFTW: plan_fft, plan_ifft
 
+# Explicit import (not just `using ResonatorJulia`) is required so that the
+# plain `function cavity_pass!(...)`/etc. definitions below add methods to
+# these package functions instead of shadowing them with new, disconnected
+# ones — see the ResonatorTopology docstring in resonator_engine.jl.
+import ResonatorJulia: cavity_pass!, initialize_gain_medium, extract_inversion_energy
+
 # ============================================================================
 # TOPOLOGY DEFINITION
 # ============================================================================

@@ -57,7 +57,7 @@ export resonator_ray_propagation
 export SimParams
 export ResonatorTopology
 export run_simulation
-# export initialize_gain_medium, extract_inversion_energy   # topology interface
+export cavity_pass!, initialize_gain_medium, extract_inversion_energy   # topology interface
 
 # plotting.jl
 export plot_power_vs_time, plot_beam_profiles, plot_beam_cross_sections

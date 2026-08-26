@@ -19,6 +19,12 @@ The codebase has three tiers of complexity, by design:
   files. Any new topology must implement the `ResonatorTopology` interface
   (see `src/resonator_engine.jl`: `initialize_gain_medium`,
   `extract_inversion_energy`, plus whatever `run_simulation` dispatches on).
+  It must also start with
+  `import ResonatorJulia: cavity_pass!, initialize_gain_medium, extract_inversion_energy`
+  — plain `using ResonatorJulia` only brings those names into scope for
+  *reading*; without the explicit `import`, a bare `function cavity_pass!(...)`
+  silently creates a new, disconnected function instead of extending the
+  package's, and `run_simulation` won't find it.
 - **`src/*.jl`** — engine and library internals. This is not user-facing;
   more advanced Julia (multiple dispatch tricks, GPU-generic broadcasting,
   metaprogramming) is fine here if it earns its keep.
