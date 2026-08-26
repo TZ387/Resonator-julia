@@ -43,16 +43,10 @@ end
 # Q-SWITCH LOSS MODULATION
 # ============================================================================
 
-function setup_qswitch(; overrides...)
-    base = (Qt0=50e-9, Qdt=15e-9, Qtrans0=0.01, Qtrans1=1.0)
-    return merge(base, NamedTuple(overrides))
-end
-
 function qswitch_loss_modulation(t, config)
-    p       = config.qswitch
-    Qpart   = p.Qdt / (log(9) - log(1/9))
-    sigmoid = 1 / (1 + exp((t - p.Qt0) / Qpart))
-    return p.Qtrans0 - (p.Qtrans0 - p.Qtrans1) * (1 - sigmoid)
+    Qpart   = config.Qdt / (log(9) - log(1/9))
+    sigmoid = 1 / (1 + exp((t - config.Qt0) / Qpart))
+    return config.Qtrans0 - (config.Qtrans0 - config.Qtrans1) * (1 - sigmoid)
 end
 
 # ============================================================================
@@ -62,7 +56,14 @@ end
 function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
     base_config = (
         loss             = 0.05,              # cavity round-trip loss
+
+        # Q-switch loss modulation — sigmoid ramp (see qswitch_loss_modulation
+        # function above).
         loss_modulation = qswitch_loss_modulation,
+        Qt0     = 50e-9,   # ramp midpoint time (s)
+        Qdt     = 15e-9,   # ramp 10%-90% width (s)
+        Qtrans0 = 0.01,    # transmission before switching (closed)
+        Qtrans1 = 1.0,     # transmission after switching (open)
 
         # geometry
         d1   = 0.08,                          # output mirror → gain medium (m)
@@ -98,8 +99,6 @@ function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
     )
 
     base_config = merge(base_config, NamedTuple(overrides))
-    # Now overrides are applied, so setup_qswitch picks up Qt0 etc. correctly
-    base_config = merge(base_config, (qswitch = setup_qswitch(; overrides...),))
 
     config = merge(base_config, (
         f_out_lens = -2 * base_config.R_out,
