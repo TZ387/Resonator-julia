@@ -85,6 +85,11 @@ function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
 
         f_rod = 65.0,                         # thermal lens focal length (m)
 
+        # Rotating prism (disabled by default: identity phase, no effect
+        # on results — see resonator_ndyag_unstable.jl:compute_prism_phase)
+        prism_alpha_start = 0.0,
+        prism_alpha_end   = 0.0,
+
         initial_inversion = 0.0107,           # initial population inversion
 
         max_time          = 150e-9,           # simulation end time (s)

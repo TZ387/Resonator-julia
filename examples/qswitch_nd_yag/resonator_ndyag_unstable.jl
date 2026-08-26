@@ -52,6 +52,38 @@ function extract_inversion_energy(::UnstableNdYAGTopology, N_initial, N_final, p
 end
 
 # ============================================================================
+# ROTATING PRISM PHASE
+# ============================================================================
+
+"""
+    compute_prism_phase(iteration, params, config, elements)
+
+Compute rotating prism phase for the given main-loop iteration.
+
+The prism tilt angle `alpha` sweeps linearly from `config.prism_alpha_start`
+to `config.prism_alpha_end` over the course of the simulation. The total
+number of iterations `N_total` is derived from the simulation time limits so
+the sweep stays correct regardless of changes to `max_time` or
+`max_iterations`. With `prism_alpha_start == prism_alpha_end == 0` (the
+default), `alpha` is always `0` and the returned phase is the identity —
+no effect on `cavity_pass!`.
+
+GPU note: unlike the other optical elements, this one is recomputed fresh
+every pass rather than built once in `build_elements`, so it can't just
+inherit GPU residency from a `to_dev(...)` call made at setup time. Instead
+it checks `elements.filter` (already placed on the correct backend by
+`build_elements(...; gpu=...)`) and matches it, so the multiply against
+`E_first` in `cavity_pass!` always has both operands on the same backend.
+"""
+function compute_prism_phase(iteration::Int, params::SimParams, config, elements)
+    N_total = min(config.max_iterations, floor(Int, config.max_time / (2 * config.Tres)))
+    alpha   = config.prism_alpha_start +
+              (config.prism_alpha_end - config.prism_alpha_start) * iteration / N_total
+    phase = tilt_phase(alpha, 0.0, params)
+    return elements.filter isa CuArray ? cu(phase) : phase
+end
+
+# ============================================================================
 # ELEMENT CONSTRUCTION
 # ============================================================================
 
@@ -163,6 +195,10 @@ function cavity_pass!(
     iteration::Int = 0   # unused for Nd:YAG, present for interface compatibility
 )
     @timeit to "cavity_pass" begin
+    # Rotating prism phase for this iteration (identity when
+    # prism_alpha_start == prism_alpha_end == 0, the default)
+    prism_phase = compute_prism_phase(iteration, params, config, elements)
+
     # === First beam: Output mirror → rear mirror ===
     @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
     # gain_aperture .* rod_lens fused into precomputed gain_lens; .*= is an
@@ -175,7 +211,7 @@ function cavity_pass!(
     # rod_lens, gain_aperture, loss_factor all fused into one in-place pass
     E_first .*= elements.gain_lens .* loss_factor
     @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
-    E_first = elements.rear .* E_first
+    E_first = elements.rear .* E_first .* prism_phase   # rear mirror + rotating prism
 
     # === Second beam: Rear mirror → output coupling ===
     @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
@@ -191,7 +227,7 @@ function cavity_pass!(
     # Output coupling (sqrt_trans/sqrt_refl precomputed in build_elements,
     # since output_refl is static but this runs on every single pass)
     E_out    = elements.out_lens .* E_second .* elements.sqrt_trans
-    E_second = E_second .* elements.sqrt_refl .* elements.output
+    E_second = E_second .* elements.sqrt_refl .* elements.output #.* prism_phase
 
     end
 
@@ -297,7 +333,9 @@ function validate_config(config)
         :f_rod, :f_out_lens,
         :loss, :loss_modulation, :initial_inversion,
         :Tres, :Tpal,
-        :max_time, :max_iterations, :progress_interval
+        :max_time, :max_iterations, :progress_interval,
+        # Rotating prism sweep
+        :prism_alpha_start, :prism_alpha_end
     ]
 
     missing_fields = [field for field in required if !haskey(config, field)]

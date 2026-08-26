@@ -132,23 +132,21 @@ ResonatorJulia/
 │   └── save_data.jl                    # HDF5 file save/load
 ├── examples/
 │   ├── qswitch_nd_yag/
-│   │   ├── example_ndyag_qswitch.jl    # User config: parameters, cavity setup, entry point
-│   │   ├── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology
+│   │   ├── example_ndyag_qswitch.jl         # User config: parameters, cavity setup, entry point (single run)
+│   │   ├── example_ndyag_prism_sweep.jl     # User config + entry point (rotating-prism parameter sweep)
+│   │   ├── example_ndyag_prism_bisection.jl # User config + entry point (rotating-prism bisection sweep)
+│   │   ├── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology (+ optional rotating prism)
 │   │   └── compare_gpu_cpu.jl          # Manual gpu=true vs gpu=false parity check
-│   ├── qswitch_er_yag/
-│   │   ├── example_eryag_qswitch.jl    # User config: parameters, cavity setup, entry point
-│   │   └── resonator_eryag_prism.jl    # Er:YAG rotating prism topology
-│   └── qswitch_nd_yag_prism/
-│       ├── example_ndyag_prism_sweep.jl     # User config + entry point (parameter sweep)
-│       ├── example_ndyag_prism_bisection.jl # User config + entry point (bisection sweep)
-│       └── resonator_ndyag_prism.jl         # Nd:YAG unstable resonator topology + rotating prism
+│   └── qswitch_er_yag/
+│       ├── example_eryag_qswitch.jl    # User config: parameters, cavity setup, entry point
+│       └── resonator_eryag_prism.jl    # Er:YAG rotating prism topology
 └── test/
     ├── Project.toml                    # Test-only dependencies
     ├── runtests.jl                     # Test entry point (`Pkg.test()`)
     └── test_ndyag_qswitch.jl           # Tests for example_ndyag_qswitch.jl
 ```
 
-See "Example Folders" below for what distinguishes the three example folders.
+See "Example Folders" below for what distinguishes the two example folders.
 
 ## Architecture Overview
 
@@ -214,25 +212,25 @@ Profiling instrumentation is currently only present in the Nd:YAG example.
 
 ## Example Folders
 
-`examples/` contains three example folders. All three share the same engine, optics library, and I/O layer (see "Architecture Overview" above) and differ only in topology and driver scripts:
+`examples/` contains two example folders. Both share the same engine, optics library, and I/O layer (see "Architecture Overview" above) and differ only in topology and driver scripts:
 
 - **`qswitch_er_yag/`** — the basic Er:YAG example. Passive Q-switching via a rotating prism at the rear mirror (see "Rotating Prism" below), gain medium solved with a Runge-Kutta 4th-order integrator instead of the closed-form solution used by the Nd:YAG examples (see the note at the end of "Analytical Solution" below). Single entry point: `example_eryag_qswitch.jl`, topology in `resonator_eryag_prism.jl`.
-- **`qswitch_nd_yag/`** — the basic Nd:YAG example. Active Q-switching via the time-dependent `qswitch_loss_modulation` cavity loss, gain medium solved with the closed-form analytical solution (see "Analytical Solution" below). Single entry point: `example_ndyag_qswitch.jl`, topology in `resonator_ndyag_unstable.jl`.
-- **`qswitch_nd_yag_prism/`** — the same Nd:YAG physics, analytical gain solution, and GPU support (see "GPU Acceleration" above) as `qswitch_nd_yag`, but with the Er:YAG-style rotating prism added at the rear mirror (`resonator_ndyag_prism.jl` combines both). Rather than a single config/entry-point file, it splits the entry point into two driver scripts built around `load_sweep.jl`'s sweep helpers:
-  - `example_ndyag_prism_sweep.jl` — same config layout as `example_ndyag_qswitch.jl`, but its entry point calls `run_sweep(...)` to sweep combinations of parameters such as `R0_gauss` and `prism_alpha_start` instead of running `main()` once.
+- **`qswitch_nd_yag/`** — the Nd:YAG example. Active Q-switching via the time-dependent `qswitch_loss_modulation` cavity loss, gain medium solved with the closed-form analytical solution (see "Analytical Solution" below), GPU support (see "GPU Acceleration" above). Topology in `resonator_ndyag_unstable.jl`, which also carries the optional Er:YAG-style rotating prism at the rear mirror (see "Rotating Prism" below) — disabled by default (`prism_alpha_start = prism_alpha_end = 0.0`). Three driver scripts:
+  - `example_ndyag_qswitch.jl` — the standard single-run/`run_sweep` entry point, prism disabled.
+  - `example_ndyag_prism_sweep.jl` — same config layout, but with the rotating prism enabled at a fixed tilt and its entry point calling `run_sweep(...)` to sweep combinations of parameters such as `R0_gauss` and `prism_alpha_start` instead of running `main()` once.
   - `example_ndyag_prism_bisection.jl` — same config, but its entry point calls `run_sweep_bisection(...)` to bisect `initial_inversion`, for every combination of the other swept parameters, until the resulting pulse energy falls inside a target interval. This locates the population-inversion threshold for stimulated emission at each cavity output-coupling setting. `lnR` holds `-ln(R0_gauss)` for the four `R0_gauss` values swept in the file, and `compute_intercepts` fits a line through each group of four `(threshold inversion, -ln(R0_gauss))` points to extrapolate the threshold inversion at zero output-coupling loss, for each swept prism angle. After the bisection sweep, the file also runs an alternative, cross-check estimate of each threshold: for every one of the 16 `(R0_gauss, prism_alpha_start)` combinations it re-runs `run_sweep(...)` at four fixed multiples of that combination's bisection value (1.25x–2x), then extrapolates the `initial_inversion` vs. output-energy line through each of the 6 pairs among those four points to its zero-energy crossing. The resulting 16×6 = 96 alternative threshold estimates, together with the two points used and the difference from the corresponding bisection value, are collected in `alt_bisection_values`. A simpler companion view, `alt_bisection_values_simple`, groups those same 96 results by example (16 entries, each holding its 6 `(line, alt_bisection_value, actual_bisection_value, difference)` results without the point detail) and is also printed to the console.
 
-## Rotating Prism (Er:YAG and Nd:YAG-Prism Topologies)
+## Rotating Prism (Er:YAG and Nd:YAG Topologies)
 
-Both the Er:YAG resonator and the Nd:YAG resonator in `qswitch_nd_yag_prism/` include a rotating prism placed at the rear mirror. Its purpose is to act as a passive Q-switch: at the start of the simulation the prism is tilted so that it steers the intracavity beam off-axis, suppressing feedback and allowing the gain medium to accumulate inversion. As the simulation progresses the prism gradually rotates back toward alignment, restoring feedback and triggering a Q-switched pulse.
+Both the Er:YAG resonator and the Nd:YAG resonator include a rotating prism placed at the rear mirror. Its purpose is to act as a passive Q-switch: at the start of the simulation the prism is tilted so that it steers the intracavity beam off-axis, suppressing feedback and allowing the gain medium to accumulate inversion. As the simulation progresses the prism gradually rotates back toward alignment, restoring feedback and triggering a Q-switched pulse.
 
-In the simulation this is modelled as a time-varying tilt phase applied to the field at the rear mirror on each round-trip (see `compute_prism_phase` in `resonator_eryag_prism.jl` and `resonator_ndyag_prism.jl`). The tilt angle `alpha` sweeps linearly from `prism_alpha_start` to `prism_alpha_end` over the total number of iterations, which is derived automatically from `max_time` and `Tres` so the sweep stays consistent if those parameters are changed. Both endpoints are set in the example's config file under the `Rotating Prism` block. In `qswitch_nd_yag_prism/`, `compute_prism_phase` is also GPU-aware: since the prism phase is recomputed every pass rather than built once in `build_elements`, it matches its backend (CPU/GPU) to `elements.filter` on each call instead of inheriting residency automatically.
+In the simulation this is modelled as a time-varying tilt phase applied to the field at the rear mirror on each round-trip (see `compute_prism_phase` in `resonator_eryag_prism.jl` and `resonator_ndyag_unstable.jl`). The tilt angle `alpha` sweeps linearly from `prism_alpha_start` to `prism_alpha_end` over the total number of iterations, which is derived automatically from `max_time` and `Tres` so the sweep stays consistent if those parameters are changed. Both endpoints are set in the example's config file under the `Rotating Prism` block. `compute_prism_phase` is also GPU-aware: since the prism phase is recomputed every pass rather than built once in `build_elements`, it matches its backend (CPU/GPU) to `elements.filter` on each call instead of inheriting residency automatically. In the Nd:YAG topology, `example_ndyag_qswitch.jl` sets both endpoints to `0.0`, which makes the tilt phase the identity — the prism has no effect there, and Q-switching is active-only via `qswitch_loss_modulation`.
 
-> **Note:** In `qswitch_nd_yag_prism/`, both `example_ndyag_prism_sweep.jl` and `example_ndyag_prism_bisection.jl` currently force `prism_alpha_end = prism_alpha_start`, so the prism is held at a static tilt angle rather than actually rotated — these examples are focused on sweeping/bisecting for the stimulated-emission threshold at a fixed prism angle. The underlying topology code still supports rotating the prism during a run; only these two config files currently pin it static.
+> **Note:** In `example_ndyag_prism_sweep.jl` and `example_ndyag_prism_bisection.jl`, both currently force `prism_alpha_end = prism_alpha_start`, so the prism is held at a static tilt angle rather than actually rotated — these examples are focused on sweeping/bisecting for the stimulated-emission threshold at a fixed prism angle. The underlying topology code still supports rotating the prism during a run; only these two config files currently pin it static.
 
 ## Analytical Solution Used in the Nd:YAG `amplify` Function
 
-Both Nd:YAG examples (`qswitch_nd_yag/` and `qswitch_nd_yag_prism/`) share the same `amplify` function and gain medium dynamics: a simplified pair of coupled rate equations:
+All Nd:YAG driver scripts in `qswitch_nd_yag/` share the same `amplify` function and gain medium dynamics (defined once in `resonator_ndyag_unstable.jl`): a simplified pair of coupled rate equations:
 
 $$\frac{df}{dt} = a f N, \qquad \frac{dN}{dt} = - b f N,$$
 

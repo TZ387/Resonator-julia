@@ -1,19 +1,19 @@
-# example_ndyag_prism_sweep.jl
+# example_ndyag_prism_bisection.jl
 # Q-Switched Nd:YAG laser with rotating prism — user configuration file.
-# Edit the parameters below, then run the file to sweep with run_sweep(...).
+# Edit the parameters below, then run the file to bisect with run_sweep_bisection(...).
 
 using ResonatorJulia
 using CUDA            # required for the use_gpu flag below (build_elements(...; gpu=true))
 
-include("resonator_ndyag_prism.jl")
+include("resonator_ndyag_unstable.jl")
 
 # ============================================================================
 # PHYSICAL PARAMETERS
 # ============================================================================
 
 function setup_parameters(; overrides...)
-    n        = 2^8                  # grid points (256×256)
-    interval = 0.018                # grid width (m)
+    n        = 4*2^8                  # grid points (256×256)
+    interval = 2*0.018                # grid width (m)
     delta    = interval / (n - 1)
 
     lam = 1.064e-6                  # wavelength (m)
@@ -128,8 +128,8 @@ function main(; save_results=true, use_gpu=false, overrides...)
     topology         = UnstableNdYAGTopology()
     results          = run_simulation(params, config, elements, topology)
 
-    img_path = _build_filename("images/ndyag_qswitch", NamedTuple(overrides), ext="")
-    plot_all_results(results, params, config, img_path)
+    # img_path = _build_filename("images/ndyag_qswitch", NamedTuple(overrides), ext="")
+    # plot_all_results(results, params, config, img_path)
 
     # if save_results
     #     h5_path = _build_filename("results/ndyag/ndyag_qswitch", NamedTuple(overrides))
@@ -151,14 +151,43 @@ end
 # Parameter sweep — uncomment and comment out the line above to use:
 #
 
-use_gpu = false # set true to run every sweep evaluation on the GPU via CUDA.jl
+use_gpu = true # set true to run every sweep/bisection evaluation on the GPU via CUDA.jl
 
-results = Base.invokelatest(run_sweep,
+lnR = [
+    2.04022,
+    1.20397,
+    0.69315,
+    0.35667
+]
+
+function compute_intercepts(bisection_values, lnR)
+    @assert length(lnR) == 4
+    @assert length(bisection_values) % 4 == 0
+
+    intercepts = Float64[]
+
+    for i in 1:4:length(bisection_values)
+        x = bisection_values[i:i+3]
+
+        # Design matrix: [x  1]
+        A = hcat(x, ones(4))
+
+        # Solve y = k*x + n
+        k, n = A \ lnR
+
+        push!(intercepts, n)
+    end
+
+    return intercepts
+end
+
+sweep_pairs = (
     # :prism_alpha_start    => [-0.001, -0.0005, 0, 0.0005, 0.001],
     # :initial_inversion => [0.009, 0.0107, 0.012]
     #:initial_inversion => [0.000, 0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035,
     #0.004, 0.0045, 0.005, 0.0055, 0.006, 0.0065, 0.007, 0.0075, 0.008,
     #0.0085, 0.009, 0.0095, 0.01],
+    # :d2 => [0.15],
     :initial_inversion => [
     0.00000, 0.00025, 0.00050, 0.00075, 0.00100, 0.00125, 0.00150, 0.00175,
     0.00200, 0.00225, 0.00250, 0.00275, 0.00300, 0.00325, 0.00350, 0.00375,
@@ -169,10 +198,110 @@ results = Base.invokelatest(run_sweep,
     0.01200, 0.01225, 0.01250, 0.01275, 0.01300, 0.01325, 0.01350, 0.01375,
     0.01400, 0.01425, 0.01450, 0.01475, 0.01500],
     :R0_gauss => [0.13,0.3,0.5,0.7],
-    :prism_alpha_start    => [0.00075],
+    :prism_alpha_start    => [0.001, 0.00125, 
+    0.0015, 0.00175],
     # Fixed (length-1) so it doesn't add extra sweep points — just forwards
     # `use_gpu` into every main(...) call above via the overrides splat.
     :use_gpu => [use_gpu]
-);
+)
+
+results, bisection_values = Base.invokelatest(run_sweep_bisection, 0.000, 0.012, [0.01, 0.03], sweep_pairs...);
+
+n_values = -compute_intercepts(bisection_values, lnR)
+
+# ============================================================================
+# ALTERNATIVE BISECTION VALUES VIA LINEAR EXTRAPOLATION
+# ============================================================================
+# For each of the 16 examples covered by run_sweep_bisection above, run
+# run_sweep at four fixed multiples of the bisection value found for that
+# example (1.25x, 1.5x, 1.75x, 2x). Every pair among those four
+# (initial_inversion, Eout) points defines a line; extrapolating it to
+# Eout = 0 gives an alternative estimate of the bisection value. With 4
+# points there are 6 such pairs (a-b, a-c, a-d, b-c, b-d, c-d), so this
+# yields 16 * 6 = 96 alternative bisection values in total.
+
+crosscheck_fractions = (1/8, 2/8, 3/8, 4/8)
+crosscheck_pair_idx  = [(1,2), (1,3), (1,4), (2,3), (2,4), (3,4)]
+crosscheck_pair_name = ["a-b", "a-c", "a-d", "b-c", "b-d", "c-d"]
+
+# Same parameter combinations run_sweep_bisection iterated over, in the same
+# order, so combo index i lines up with bisection_values[i].
+crosscheck_pairs  = filter(p -> p.first != :initial_inversion, sweep_pairs)
+crosscheck_keys   = [p.first  for p in crosscheck_pairs]
+crosscheck_values = [p.second for p in crosscheck_pairs]
+
+alt_bisection_values = NamedTuple[]   # 16 * 6 = 96 entries, one per (example, line)
+
+# Simpler companion view: one entry per example (16 total), each holding just
+# the 6 (line, alt_bisection_value, actual_bisection_value, difference)
+# results for that example, without the point1/point2 detail above.
+alt_bisection_values_simple = NamedTuple[]
+
+combo_idx = 0
+for combo in Iterators.product(crosscheck_values...)
+    global combo_idx += 1
+
+    combo_overrides = NamedTuple{Tuple(crosscheck_keys)}(combo)
+    b = bisection_values[combo_idx]
+
+    inversions = [b * (1 + f) for f in crosscheck_fractions]   # a, b, c, d
+
+    println("\n[Cross-check $(combo_idx)/$(length(bisection_values))] ", combo_overrides,
+            "  bisection_value=$(b)")
+
+    fixed_pairs = Tuple(k => [v] for (k, v) in pairs(combo_overrides))
+    sweep_results = Base.invokelatest(run_sweep, :initial_inversion => inversions, fixed_pairs...)
+    energies = [r.energy for r in sweep_results]
+
+    points = collect(zip(inversions, energies))   # (inv_a,E_a), (inv_b,E_b), (inv_c,E_c), (inv_d,E_d)
+
+    example_lines = NamedTuple[]
+
+    for ((p, q), name) in zip(crosscheck_pair_idx, crosscheck_pair_name)
+        x1, y1 = points[p]
+        x2, y2 = points[q]
+
+        alt_value = x1 - y1 * (x2 - x1) / (y2 - y1)
+
+        push!(alt_bisection_values, (
+            example_index          = combo_idx,
+            overrides               = combo_overrides,
+            line                     = name,
+            point1                   = (initial_inversion = x1, output_energy = y1),
+            point2                   = (initial_inversion = x2, output_energy = y2),
+            alt_bisection_value     = alt_value,
+            actual_bisection_value  = b,
+            difference               = alt_value - b,
+        ))
+
+        push!(example_lines, (
+            line                    = name,
+            alt_bisection_value     = alt_value,
+            actual_bisection_value  = b,
+            difference              = alt_value - b,
+        ))
+    end
+
+    push!(alt_bisection_values_simple, (
+        example_index = combo_idx,
+        overrides     = combo_overrides,
+        lines         = example_lines,
+    ))
+end
+
+# Quick human-readable printout of the simplified view, e.g.:
+#
+# Example 1: overrides = (R0_gauss = 0.13, prism_alpha_start = 0.002, use_gpu = true)
+#   a-b) alt_bisection_value = 0.0064339, actual_bisection_value = 0.005625, difference = 0.0008089
+#   a-c) alt_bisection_value = 0.0062034, actual_bisection_value = 0.005625, difference = 0.0005784
+#   ...
+for entry in alt_bisection_values_simple
+    println("\nExample $(entry.example_index): overrides = $(entry.overrides)")
+    for l in entry.lines
+        println("  $(l.line)) alt_bisection_value = $(l.alt_bisection_value), ",
+                "actual_bisection_value = $(l.actual_bisection_value), ",
+                "difference = $(l.difference)")
+    end
+end
 
 nothing # surpress REPL output

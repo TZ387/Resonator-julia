@@ -110,10 +110,11 @@ self-explanatory from the name alone:
 - **Gain medium rate equations** — the coupled photon-density/inversion ODEs
   in `amplify`; Nd:YAG uses the closed-form analytical solution, Er:YAG uses
   RK4 (see README "Analytical Solution" section for the derivation).
-- **Active vs. passive Q-switching** — Nd:YAG examples modulate cavity loss
-  directly (`qswitch_loss_modulation`); Er:YAG and the Nd:YAG-prism example
-  use a rotating prism at the rear mirror as a passive Q-switch (see README
-  "Rotating Prism" section).
+- **Active vs. passive Q-switching** — `example_ndyag_qswitch.jl` modulates
+  cavity loss directly (`qswitch_loss_modulation`), prism disabled; Er:YAG
+  and the Nd:YAG `example_ndyag_prism_sweep.jl`/`example_ndyag_prism_bisection.jl`
+  examples use a rotating prism at the rear mirror as a passive Q-switch (see
+  README "Rotating Prism" section).
 - **Bisection / threshold-finding** — `run_sweep_bisection` and the
   alt-bisection cross-check in `example_ndyag_prism_bisection.jl` are
   numerical experiments to locate the inversion threshold for stimulated
