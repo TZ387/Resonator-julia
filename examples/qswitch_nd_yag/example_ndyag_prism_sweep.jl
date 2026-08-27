@@ -3,6 +3,7 @@
 # Edit the parameters below, then run the file to sweep with run_sweep(...).
 
 using ResonatorJulia
+using TimerOutputs   # brings @timeit into scope for this file and resonator_ndyag_unstable.jl below
 using CUDA            # required for the use_gpu flag below (build_elements(...; gpu=true))
 
 include("resonator_ndyag_unstable.jl")
