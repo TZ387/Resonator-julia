@@ -146,85 +146,69 @@ function run_simulation(
     time     = 0.0
     normalization = params.delta^2 * params.c0 * (params.h * params.c0 / params.lam)
 
+    # Record one pass's output field: power, time, loss and the accumulated
+    # near-/far-field profiles. Same for both passes; the physics of each
+    # pass lives entirely in the topology's cavity_pass!.
+    function record_pass!(E_out, time, effective_loss)
+        I_out = abs2.(E_out) .* normalization
+        push!(power_history, sum(I_out))
+        push!(time_history,  time * 1e9)
+        push!(loss_history,  effective_loss)
+        intensity_NF .+= I_out
+        intensity_FF .+= abs2.(fft(E_out))
+        return nothing
+    end
+
     println("Running cavity simulation...")
-    
+
     @timeit to "main_loop" begin
     for iteration in 1:config.max_iterations
-        # === FORWARD PASS ===
         if time > config.max_time; break; end
 
+        # === FORWARD PASS: E_cw goes first, E_ccw second ===
         pass_num += 1
         time = pass_num * config.Tres
-        
         effective_loss = _effective_loss(config, time)
-        # Forward: E_cw goes first, E_ccw goes second
         @timeit to "forward_pass" begin
         E_cw, E_ccw, N, E_out = cavity_pass!(
             topology, E_cw, E_ccw, N, elements, sqrt(effective_loss), params, config, iteration)
-        
-        I_out = abs2.(E_out) .* normalization
-        power = sum(I_out)
-        
-        push!(power_history, power)
-        push!(time_history,  time * 1e9)
-        push!(loss_history,  effective_loss)
-        
-        intensity_NF .+= I_out
-        intensity_FF .+= abs2.(fft(E_out))
+        record_pass!(E_out, time, effective_loss)
         end
-        
-        # === BACKWARD PASS ===
+
+        # === BACKWARD PASS: E_ccw goes first, E_cw second (swapped arguments) ===
         pass_num += 1
         time = pass_num * config.Tres
-        
         effective_loss = _effective_loss(config, time)
-        # Backward: E_ccw goes first, E_cw goes second (swapped arguments)
         @timeit to "backward_pass" begin
         E_ccw, E_cw, N, E_out = cavity_pass!(
             topology, E_ccw, E_cw, N, elements, sqrt(effective_loss), params, config, iteration)
-        
-        I_out = abs2.(E_out) .* normalization
-        power = sum(I_out)
-        
-        push!(power_history, power)
-        push!(time_history,  time * 1e9)
-        push!(loss_history,  effective_loss)
-        
-        intensity_NF .+= I_out
-        intensity_FF .+= abs2.(fft(E_out))
+        record_pass!(E_out, time, effective_loss)
         end
-        
+
         if pass_num % config.progress_interval == 0
             energy = sum(power_history) * config.Tres
             @printf("Iteration %4d, pass %4d: t=%.1f ns, P=%.2e W, E=%.3e J\n",
-                    iteration, pass_num, time*1e9, power, energy)
+                    iteration, pass_num, time*1e9, power_history[end], energy)
         end
     end
     end
 
-    # Convert back to CPU for plotting and printing, if running on GPU
-
-    _to_cpu(x::AbstractArray) = Array(x)
-    _to_cpu(x::Tuple)         = map(_to_cpu, x)
-    _to_cpu(x)                = x   # passthrough for anything else
-
-    intensity_NF = _to_cpu(intensity_NF)
-    intensity_FF = _to_cpu(intensity_FF)
-    N            = _to_cpu(N)
-    N_initial    = _to_cpu(N_initial)    
-    
-    @timeit to "print_results" print_results(power_history, time_history, intensity_NF, intensity_FF, 
-                  N_initial, N, topology, params, config)
-    
-    return (
+    # Arrays are copied back to the CPU (if running on GPU) for printing,
+    # plotting and saving
+    results = (
         power        = power_history,
         energy       = sum(power_history) * config.Tres,
         time         = time_history,
         loss         = loss_history,
-        intensity_NF = intensity_NF,
-        intensity_FF = intensity_FF,
-        final_inversion = N
+        intensity_NF = _to_cpu(intensity_NF),
+        intensity_FF = _to_cpu(intensity_FF),
+        final_inversion = _to_cpu(N)
     )
+
+    @timeit to "print_results" print_results(power_history, time_history, results.intensity_NF, results.intensity_FF,
+                  _to_cpu(N_initial), results.final_inversion, topology, params, config)
+
+    return results
 end
 
 # ============================================================================
@@ -241,6 +225,12 @@ it just follows whatever backend `elements` already lives on (set once,
 upstream, in `build_elements(...; gpu=...)`).
 """
 _zeros_like(reference, ::Type{T}) where {T} = fill!(similar(reference, T), zero(T))
+
+# Copy an array, or a tuple of arrays such as Er:YAG's (n1, n2), back to the
+# CPU; anything else passes through unchanged.
+_to_cpu(x::AbstractArray) = Array(x)
+_to_cpu(x::Tuple)         = map(_to_cpu, x)
+_to_cpu(x)                = x
 
 """
     _effective_loss(config, time) -> Float64
