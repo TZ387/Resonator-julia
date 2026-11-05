@@ -157,6 +157,10 @@ One complete cavity pass with both beams:
 
 - `E_first`:  output mirror → d1 → rod (amplified) → d2 → rear mirror
 - `E_second`: rear mirror → d2 → rod (amplified) → d1 → output coupling
+
+Both beams are in the rod at the same time, so they are amplified together
+on the same inversion `N` (see `amplify` and README "Simultaneous
+Amplification of the Two Beams").
 """
 function cavity_pass!(
     ::UnstableNdYAGTopology,
@@ -174,24 +178,26 @@ function cavity_pass!(
     # prism_alpha_start == prism_alpha_end == 0, the default)
     prism_phase = compute_prism_phase(iteration, params, config, elements)
 
-    # === First beam: Output mirror → rear mirror ===
+    # === Both beams to the rod ===
+    # First beam: output mirror → rod
     @timeit to "prop_d1 (first)" E_first = propagate(E_first, elements.prop_d1; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
     E_first .*= elements.gain_lens                  # rod aperture + thermal lens
     @timeit to "prop_rod (first)" E_first = propagate(E_first, elements.prop_rod; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
 
-    @timeit to "amplify (first)" N, E_first = amplify(N, E_first, elements.gain_aperture, params, config)
-
-    E_first .*= elements.gain_lens .* loss_factor   # rod aperture + thermal lens + cavity loss
-    @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
-    E_first = elements.rear .* E_first .* prism_phase   # rear mirror + rotating prism
-
-    # === Second beam: Rear mirror → output coupling ===
+    # Second beam: rear mirror → rod
     @timeit to "prop_d2 (second)" E_second = propagate(E_second, elements.prop_d2; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
     E_second .*= loss_factor .* elements.gain_lens  # cavity loss + rod aperture + thermal lens
     @timeit to "prop_rod (second)" E_second = propagate(E_second, elements.prop_rod; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
 
-    @timeit to "amplify (second)" N, E_second = amplify(N, E_second, elements.gain_aperture, params, config)
+    # === Both beams amplified together ===
+    @timeit to "amplify" N, E_first, E_second = amplify(N, E_first, E_second, elements.gain_aperture, params, config)
 
+    # === First beam: rod → rear mirror ===
+    E_first .*= elements.gain_lens .* loss_factor   # rod aperture + thermal lens + cavity loss
+    @timeit to "prop_d2 (first)" E_first = propagate(E_first, elements.prop_d2; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
+    E_first = elements.rear .* E_first .* prism_phase   # rear mirror + rotating prism
+
+    # === Second beam: rod → output coupling ===
     E_second .*= elements.gain_lens                 # rod aperture + thermal lens
     @timeit to "prop_d1 (second)" E_second = propagate(E_second, elements.prop_d1; fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
 
@@ -209,13 +215,17 @@ end
 # ============================================================================
 
 """
-    amplify(N, E, aperture_mask, params, config)
+    amplify(N, E1, E2, aperture_mask, params, config) -> (N, E1, E2)
 
-Amplify field `E` through the gain medium using the exact analytic
-solution of the two-equation rate system (logistic reduction) rather
-than numerical integration:
+Amplify the two counter-propagating fields `E1` and `E2` through the gain
+medium together, using the exact analytic solution of the rate equations
+rather than numerical integration:
 
-    df/dt = a*f*N,   dN/dt = -b*f*N
+    df1/dt = a*f1*N,   df2/dt = a*f2*N,   dN/dt = -b*(f1 + f2)*N
+
+Both beams see the same inversion, so f1/f2 stays constant and the total
+f = f1 + f2 obeys df/dt = a*f*N, dN/dt = -b*f*N (logistic reduction, see
+README). Both fields are therefore scaled by the same gain.
 
 Correct Nd:YAG coefficients, integrated over the rod transit time
 `config.Tpal`:
@@ -226,19 +236,20 @@ Correct Nd:YAG coefficients, integrated over the rod transit time
 Written as branch-free broadcasts (no scalar indexing), so the same code
 runs on CPU `Array`s and GPU `CuArray`s.
 """
-function amplify(N, E, aperture_mask, params::SimParams, config)
+function amplify(N, E1, E2, aperture_mask, params::SimParams, config)
     # Physical parameters (corrected)
     a    = params.sig * params.c0 / config.nrod
     b    = 2.0 * params.sig * params.c0 / config.nrod
     Ttot = config.Tpal
 
-    # Add spontaneous emission (random phase inside the rod aperture)
-    theta       = rand!(similar(aperture_mask, Float64))
-    random_phase = ifelse.(aperture_mask .> 0.1, cis.(2π .* theta), zero(ComplexF64))
-    E_init = E .+ sqrt.(max.(N, 0.0) .* config.Tpal / params.Tfluor / 100) .* random_phase
+    # Add spontaneous emission to each beam (random phase inside the rod aperture)
+    noise = sqrt.(max.(N, 0.0) .* config.Tpal / params.Tfluor / 100)
+    random_phase() = ifelse.(aperture_mask .> 0.1, cis.(2π .* rand!(similar(aperture_mask, Float64))), zero(ComplexF64))
+    E1_init = E1 .+ noise .* random_phase()
+    E2_init = E2 .+ noise .* random_phase()
 
-    # Initial conditions
-    I0 = abs2.(E_init)
+    # Initial conditions: total photon density of both beams
+    I0 = abs2.(E1_init) .+ abs2.(E2_init)
     N0 = max.(N, 0.0)
 
     # Solve for I_out and N_out
@@ -263,10 +274,10 @@ function amplify(N, E, aperture_mask, params::SimParams, config)
         N_out = max.((C .- b .* I_out) ./ a, 0.0)
     end
 
-    # Compute output field
-    E_out = E_init .* sqrt.(I_out ./ (I0 .+ 1e-12))
+    # Same gain for both fields
+    gain = sqrt.(I_out ./ (I0 .+ 1e-12))
 
-    return N_out, E_out
+    return N_out, E1_init .* gain, E2_init .* gain
 end
 
 # ============================================================================
