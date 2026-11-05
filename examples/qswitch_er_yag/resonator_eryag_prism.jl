@@ -280,6 +280,10 @@ function amplify_eryag(n1, n2, E1, E2, aperture_mask, params::SimParams, config,
     a   = params.sig * params.c0 / config.nrod
     del = 20
     dt  = config.Tpal / del
+    # Relaxation (n2/tau2, n1/tau1, cross-relaxation) acts over 2·Tpal per pass,
+    # as when the two beams were amplified one after the other (and in MATLAB);
+    # see README "Simultaneous Amplification of the Two Beams"
+    dt_relax = 2 * dt
 
     # Add spontaneous emission noise to each beam (random phase inside the rod aperture)
     N_eff = n2 .- n1
@@ -306,36 +310,36 @@ function amplify_eryag(n1, n2, E1, E2, aperture_mask, params::SimParams, config,
     for _ in 1:del
         # === Stage 1 ===
         @. stim  = dt * a * I * (beta2 * n2_rk - alfa7 * n1_rk)
-        @. cross = dt * Wcross * n1_rk^2
-        @. k1n1  =  stim + dt * (n2_rk / tau2 - n1_rk / tau1) - 2 * cross
-        @. k1n2  = -stim - dt * (n2_rk / tau2)                 +     cross
+        @. cross = dt_relax * Wcross * n1_rk^2
+        @. k1n1  =  stim + dt_relax * (n2_rk / tau2 - n1_rk / tau1) - 2 * cross
+        @. k1n2  = -stim - dt_relax * (n2_rk / tau2)                 +     cross
         @. k1I   =  stim
 
         # === Stage 2 ===
         @. n1_s  = n1_rk + k1n1 / 2
         @. n2_s  = n2_rk + k1n2 / 2
         @. stim  = dt * a * (I + k1I / 2) * (beta2 * n2_s - alfa7 * n1_s)
-        @. cross = dt * Wcross * n1_s^2
-        @. k2n1  =  stim + dt * (n2_s / tau2 - n1_s / tau1) - 2 * cross
-        @. k2n2  = -stim - dt * (n2_s / tau2)                +     cross
+        @. cross = dt_relax * Wcross * n1_s^2
+        @. k2n1  =  stim + dt_relax * (n2_s / tau2 - n1_s / tau1) - 2 * cross
+        @. k2n2  = -stim - dt_relax * (n2_s / tau2)                +     cross
         @. k2I   =  stim
 
         # === Stage 3 ===
         @. n1_s  = n1_rk + k2n1 / 2
         @. n2_s  = n2_rk + k2n2 / 2
         @. stim  = dt * a * (I + k2I / 2) * (beta2 * n2_s - alfa7 * n1_s)
-        @. cross = dt * Wcross * n1_s^2
-        @. k3n1  =  stim + dt * (n2_s / tau2 - n1_s / tau1) - 2 * cross
-        @. k3n2  = -stim - dt * (n2_s / tau2)                +     cross
+        @. cross = dt_relax * Wcross * n1_s^2
+        @. k3n1  =  stim + dt_relax * (n2_s / tau2 - n1_s / tau1) - 2 * cross
+        @. k3n2  = -stim - dt_relax * (n2_s / tau2)                +     cross
         @. k3I   =  stim
 
         # === Stage 4 ===
         @. n1_s  = n1_rk + k3n1
         @. n2_s  = n2_rk + k3n2
         @. stim  = dt * a * (I + k3I) * (beta2 * n2_s - alfa7 * n1_s)
-        @. cross = dt * Wcross * n1_s^2
-        @. k4n1  =  stim + dt * (n2_s / tau2 - n1_s / tau1) - 2 * cross
-        @. k4n2  = -stim - dt * (n2_s / tau2)                +     cross
+        @. cross = dt_relax * Wcross * n1_s^2
+        @. k4n1  =  stim + dt_relax * (n2_s / tau2 - n1_s / tau1) - 2 * cross
+        @. k4n2  = -stim - dt_relax * (n2_s / tau2)                +     cross
         @. k4I   =  stim
 
         # === RK4 update ===

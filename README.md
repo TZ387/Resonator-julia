@@ -256,7 +256,7 @@ On every cavity pass both counter-propagating beams cross the gain medium at the
 
 With MATLAB's order, every compared quantity (also dy, divergence, M²y) agreed with MATLAB within run-to-run noise, so the order was the only difference. Replacing the analytic `amplify` by MATLAB's RK4 (`ojac_rk1.m`) made no measurable difference. **The current Julia results therefore differ from MATLAB on purpose**: compared with the MATLAB Nd:YAG code, expect roughly 9% higher peak power, 11% shorter pulses, 1.4% larger beam diameter and 2% higher M². To reproduce MATLAB, amplify `E_second` and then `E_first` one after the other with the single-beam form of `amplify`.
 
-For Er:YAG, the single-pass gain is much lower (about 1.2× vs up to about 190× for Nd:YAG), so the effect is expected to be smaller; it has not been compared against MATLAB statistically yet.
+For Er:YAG, the RK4 in `amplify_eryag` also integrates relaxation (`n2/tau2`, `n1/tau1`, cross-relaxation), and only while amplifying. Amplifying both beams in one call halved that time from `2·Tpal` to `Tpal` per pass, which put the pulse energy about 7% above MATLAB. The relaxation therefore still acts over `2·Tpal` per pass (`dt_relax` in `amplify_eryag`), as with two sequential calls and in MATLAB. **To be checked:** physically the medium relaxes for the whole pass time `Tres` (≈ 0.89 ns, vs `2·Tpal` ≈ 1.09 ns). Er:YAG comparison so far (default config, before restoring `2·Tpal`): MATLAB 19.2 ± 0.4 mJ (6 runs), a Julia replica of MATLAB's sequential scheme 18.5 ± 0.3 mJ (10 runs), so the rest of the Er:YAG model agrees with MATLAB; the current version has not been run statistically yet. MATLAB also hard-codes the prism sweep divisor (1269; Julia derives 1267 from `max_time`).
 
 ## Running Tests
 
