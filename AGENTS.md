@@ -160,8 +160,9 @@ whether unusual-looking logic is deliberate.
 
 ## Git
 
-- Commit locally only. Never push or otherwise write to the remote (no
-  `git push`, no pull/merge requests); the maintainer pushes.
+- Commit your work locally without asking first; local commits can still be
+  reworded, squashed or dropped afterwards. Never push or otherwise write to
+  the remote (no `git push`, no pull/merge requests); the maintainer pushes.
 - One commit is one specific thing. Don't combine unrelated fixes or changes;
   split them into separate commits. A single change that touches many files,
   such as a rename across `src/` and every example, is still one commit.
