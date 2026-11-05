@@ -13,7 +13,7 @@ Note that when you run the code, it will need more time for the first run, as th
 - `Plots.jl` – visualization  
 - `HDF5.jl` – saving and loading simulation data in `.h5` format  
 - `TimerOutputs.jl` - profiling of the program.
-- `CUDA.jl` - Optional, for performing calculations on an NVIDIA GPU. Currently wired up for the Nd:YAG example only (see "GPU Acceleration" below).
+- `CUDA.jl` - Optional, for performing calculations on an NVIDIA GPU (see "GPU Acceleration" below).
 
 You can see how to set up the package in chapter "5. Set up the package" below.
 
@@ -177,18 +177,18 @@ This design makes it easy to:
 
 ## GPU Acceleration
 
-The Nd:YAG example (`example_ndyag_qswitch.jl`) can run its per-pixel field
+Both the Nd:YAG and the Er:YAG examples can run their per-pixel field
 and gain-medium computations on an NVIDIA GPU via `CUDA.jl`. Set
 `use_gpu = true` near the bottom of the example file (or pass
 `use_gpu=true` to `main`/`run_sweep`) — this makes `build_elements(...; gpu=true)`
 move every optical element to the GPU, and everything built from those
-elements downstream (`amplify`, `cavity_pass!`, the field arrays)
-follows automatically through broadcasting, with no separate GPU code path.
+elements downstream (`amplify`/`amplify_eryag`, `cavity_pass!`, the field
+arrays) follows automatically through broadcasting, with no separate GPU
+code path. On the development machine (RTX 2060) a default Er:YAG run takes
+about 26 s on the GPU instead of about 4 min on the CPU.
 
 This requires a CUDA-capable NVIDIA GPU; `CUDA.jl` manages its own CUDA
-toolkit download automatically the first time it's used. GPU support is
-currently wired up for the Nd:YAG topology only — the Er:YAG example
-still runs on CPU.
+toolkit download automatically the first time it's used.
 
 ## Profiling
 
@@ -208,7 +208,7 @@ Profiling instrumentation is currently only present in the Nd:YAG example.
 
 `examples/` contains two example folders. Both share the same engine, optics library, and I/O layer (see "Architecture Overview" above) and differ only in topology and driver scripts:
 
-- **`qswitch_er_yag/`** — the basic Er:YAG example. Passive Q-switching via a rotating prism at the rear mirror (see "Rotating Prism" below), gain medium solved with a Runge-Kutta 4th-order integrator instead of the closed-form solution used by the Nd:YAG examples (see the note at the end of "Analytical Solution" below). Single entry point: `example_eryag_qswitch.jl`, topology in `resonator_eryag_prism.jl`.
+- **`qswitch_er_yag/`** — the basic Er:YAG example. Passive Q-switching via a rotating prism at the rear mirror (see "Rotating Prism" below), gain medium solved with a Runge-Kutta 4th-order integrator instead of the closed-form solution used by the Nd:YAG examples (see the note at the end of "Analytical Solution" below), GPU support (see "GPU Acceleration" above). Single entry point: `example_eryag_qswitch.jl`, topology in `resonator_eryag_prism.jl`.
 - **`qswitch_nd_yag/`** — the Nd:YAG example. Active Q-switching via the time-dependent `qswitch_loss_modulation` cavity loss, gain medium solved with the closed-form analytical solution (see "Analytical Solution" below), GPU support (see "GPU Acceleration" above). Topology in `resonator_ndyag_unstable.jl`, which also carries the optional Er:YAG-style rotating prism at the rear mirror (see "Rotating Prism" below) — disabled by default (`prism_alpha_start = prism_alpha_end = 0.0`). Three driver scripts:
   - `example_ndyag_qswitch.jl` — the standard single-run/`run_sweep` entry point, prism disabled.
   - `example_ndyag_prism_sweep.jl` — same config layout, but with the rotating prism enabled at a fixed tilt and its entry point calling `run_sweep(...)` to sweep combinations of parameters such as `R0_gauss` and `prism_alpha_start` instead of running `main()` once.

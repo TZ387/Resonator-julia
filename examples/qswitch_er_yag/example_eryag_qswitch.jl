@@ -1,6 +1,7 @@
 # example_eryag_qswitch.jl
 
 using ResonatorJulia
+using CUDA           # required for use_gpu = true
 
 include("resonator_eryag_prism.jl")
 
@@ -36,7 +37,7 @@ end
 # RESONATOR CONFIGURATION
 # ============================================================================
 
-function setup_cavity(params::SimParams; overrides...)
+function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
     base_config = (
         loss             = 0.05,               # cavity round-trip loss
 
@@ -88,7 +89,7 @@ function setup_cavity(params::SimParams; overrides...)
     ))
 
     validate_config(config)
-    elements = build_elements(config, params)
+    elements = build_elements(config, params; gpu=gpu)
     return config, elements
 end
 
@@ -97,7 +98,7 @@ end
 # ============================================================================
 
 
-function main(; save_results=true, overrides...)
+function main(; save_results=true, use_gpu=false, overrides...)
     println("\n" * "="^60)
     if isempty(overrides)
         println("Q-Switched Er:YAG Prism Resonator")
@@ -105,10 +106,11 @@ function main(; save_results=true, overrides...)
         tag = join(["$(k)=$(v)" for (k, v) in pairs(NamedTuple(overrides))], ", ")
         println("Q-Switched Er:YAG Prism Resonator  [$(tag)]")
     end
+    println("Device: ", use_gpu ? "GPU (CUDA.jl)" : "CPU")
     println("="^60)
 
     params           = setup_parameters(; overrides...)
-    config, elements = setup_cavity(params; overrides...)
+    config, elements = setup_cavity(params; gpu=use_gpu, overrides...)
     topology         = PrismEr_YAGTopology()
     results          = run_simulation(params, config, elements, topology)
 
@@ -128,13 +130,17 @@ end
 # ============================================================================
 
 # Single default run:
-results = main();
+use_gpu = false   # set true to run the simulation on the GPU via CUDA.jl
+results = main(; use_gpu=use_gpu);
 
-# Parameter sweep — uncomment and comment out the line above to use:
+# Parameter sweep: run_sweep calls main once for every combination of the
+# listed values. To use it, comment out `results = main(...)` above (keep
+# the use_gpu line) and uncomment:
 #
 # results = run_sweep(main,
-#     :R_rear => [1.0, 1.26, 2.0],
+#     :R_rear            => [1.0, 1.26, 2.0],
 #     :initial_inversion => [0.010, 0.014],
+#     :use_gpu           => [use_gpu],
 # );
 
 nothing  # suppress REPL output

@@ -7,6 +7,9 @@ Er:YAG uses a rotating prism for beam steering and supports 3-level
 gain medium dynamics with cross-relaxation.
 """
 
+using Random: rand!
+using FFTW: plan_fft, plan_ifft
+
 # `import`, not just `using`: see the ResonatorTopology docstring
 import ResonatorJulia: cavity_pass!, initialize_gain_medium, extract_inversion_energy
 
@@ -25,11 +28,12 @@ struct PrismEr_YAGTopology <: ResonatorTopology end
 
 Initialise the 3-level Er:YAG gain medium with explicit lower (`n1`) and
 upper (`n2`) level populations. Returns `N = (n1, n2)` and
-`N_initial = (n1_copy, n2_copy)`.
+`N_initial = (n1_copy, n2_copy)`, on the same backend (CPU or GPU) as
+`elements.gain_aperture`.
 """
 function initialize_gain_medium(::PrismEr_YAGTopology, params::SimParams, config, elements)
     n2_init   = params.n0 * config.initial_inversion .* elements.gain_aperture
-    n1_init   = zeros(params.n, params.n)
+    n1_init   = zero(n2_init)
     N         = (n1_init,       n2_init)
     N_initial = (copy(n1_init), copy(n2_init))
     return N, N_initial
@@ -61,19 +65,23 @@ end
 # ============================================================================
 
 """
-    compute_prism_phase(iteration, params, config)
+    compute_prism_phase(iteration, params, config, elements)
 
 Rotating prism phase for the given main-loop `iteration`. The tilt angle
 `alpha` sweeps linearly from `config.prism_alpha_start` to
 `config.prism_alpha_end` over the simulation; the total iteration count
 is derived from the time limits so the sweep stays correct if
 `max_time`/`max_iterations` change.
+
+Recomputed every pass (not built in `build_elements`), so it is moved to
+the GPU here whenever `elements.filter` is on the GPU.
 """
-function compute_prism_phase(iteration::Int, params::SimParams, config)
+function compute_prism_phase(iteration::Int, params::SimParams, config, elements)
     N_total = min(config.max_iterations, floor(Int, config.max_time / (2 * config.Tres)))
     alpha   = config.prism_alpha_start +
               (config.prism_alpha_end - config.prism_alpha_start) * iteration / N_total
-    return tilt_phase(alpha, 0.0, params)
+    phase = tilt_phase(alpha, 0.0, params)
+    return elements.filter isa CuArray ? cu(phase) : phase
 end
 
 # ============================================================================
@@ -81,38 +89,66 @@ end
 # ============================================================================
 
 """
-    build_elements(config, params)
+    build_elements(config, params; gpu=false)
 
 Construct all optical elements for the Er:YAG prism resonator.
+
+`gpu=true` moves every element array to the GPU via `cu(...)`; arrays
+derived from them later (fields, populations) follow automatically.
+Everything static is precomputed here once rather than on every pass.
 """
-function build_elements(config, params::SimParams)
+function build_elements(config, params::SimParams; gpu::Bool=false)
+    to_dev = gpu ? cu : identity
+
+    gain_aperture = to_dev(aperture(config.r_rod, 4, params))
+    rod_lens      = to_dev(lens_phase(config.f_rod, params))
+
+    # FFT plans are for the ComplexF64 fields, so plan on a ComplexF64 sample
+    # (cu demotes real arrays such as gain_aperture to Float32)
+    fft_sample = similar(gain_aperture, ComplexF64)
+
+    filt = to_dev(angular_filter(1/(2*params.delta), 100, params))
+
+    output_refl = to_dev(gaussian_mirror_reflection(
+        config.R0_gauss,
+        config.R_edge_gauss,
+        config.w_gauss,
+        config.gauss_order,
+        config.gauss_x_offset,
+        config.gauss_y_offset,
+        params))
+
     elements = (
+        fft_plan  = plan_fft(fft_sample),
+        ifft_plan = plan_ifft(fft_sample),
+
         # Angular filtering for numerical stability
-        filter = angular_filter(1/(2*params.delta), 100, params),
+        filter = filt,
 
         # Mirrors
-        rear   = curved_mirror_phase(config.R_rear, params),
-        output = curved_mirror_phase(config.R_out,  params),
-        output_refl = gaussian_mirror_reflection(
-            config.R0_gauss,
-            config.R_edge_gauss,
-            config.w_gauss,
-            config.gauss_order,
-            config.gauss_x_offset,
-            config.gauss_y_offset,
-            params),
+        rear   = to_dev(curved_mirror_phase(config.R_rear, params)),
+        output = to_dev(curved_mirror_phase(config.R_out,  params)),
+        output_refl = output_refl,
+        # Amplitude reflection/transmission for the output coupling
+        sqrt_refl  = sqrt.(output_refl),
+        sqrt_trans = sqrt.(1.0 .- output_refl),
 
-        # Propagation phase factors
-        prop_d1  = phase_propagator(config.d1,   1.0,         params),
-        prop_d2  = phase_propagator(config.d2,   1.0,         params),
-        prop_rod = phase_propagator(config.dpal, config.nrod, params),
+        # Propagation phase factors, pre-multiplied by the angular filter
+        prop_d1  = to_dev(phase_propagator(config.d1,   1.0,         params)) .* filt,
+        prop_d2  = to_dev(phase_propagator(config.d2,   1.0,         params)) .* filt,
+        prop_rod = to_dev(phase_propagator(config.dpal, config.nrod, params)) .* filt,
 
         # Gain medium
-        gain_aperture = aperture(config.r_rod, 4, params),
-        rod_lens      = lens_phase(config.f_rod,     params),
+        gain_aperture = gain_aperture,
+        rod_lens      = rod_lens,
+        # Rod aperture and thermal lens, always applied together
+        gain_lens     = gain_aperture .* rod_lens,
 
         # Output coupling optics
-        out_lens = lens_phase(config.f_out_lens, params),
+        out_lens = to_dev(lens_phase(config.f_out_lens, params)),
+
+        # Scratch arrays for the RK4 in amplify_eryag
+        amplify_buffers = AmplifyBuffers(gain_aperture),
     )
 
     return elements
@@ -122,31 +158,22 @@ end
 # PREALLOCATED SCRATCH BUFFERS FOR RK4
 # ============================================================================
 
-struct AmplifyBuffers
+struct AmplifyBuffers{A}
     # Intermediate populations for each RK stage
-    n1_s::Matrix{Float64}
-    n2_s::Matrix{Float64}
+    n1_s::A
+    n2_s::A
     # Increments for each of the 4 stages (n1, n2, I)
-    k1n1::Matrix{Float64};  k1n2::Matrix{Float64};  k1I::Matrix{Float64}
-    k2n1::Matrix{Float64};  k2n2::Matrix{Float64};  k2I::Matrix{Float64}
-    k3n1::Matrix{Float64};  k3n2::Matrix{Float64};  k3I::Matrix{Float64}
-    k4n1::Matrix{Float64};  k4n2::Matrix{Float64};  k4I::Matrix{Float64}
+    k1n1::A;  k1n2::A;  k1I::A
+    k2n1::A;  k2n2::A;  k2I::A
+    k3n1::A;  k3n2::A;  k3I::A
+    k4n1::A;  k4n2::A;  k4I::A
     # Shared intermediate: stimulated emission term and cross-relaxation term
-    stim::Matrix{Float64}
-    cross::Matrix{Float64}
+    stim::A
+    cross::A
 end
 
-function AmplifyBuffers(n::Int)
-    z() = zeros(Float64, n, n)
-    AmplifyBuffers(
-        z(), z(),
-        z(), z(), z(),
-        z(), z(), z(),
-        z(), z(), z(),
-        z(), z(), z(),
-        z(), z(),
-    )
-end
+# Float64 arrays with the shape and backend (CPU or GPU) of `reference`
+AmplifyBuffers(reference) = AmplifyBuffers(ntuple(_ -> similar(reference, Float64), 16)...)
 
 # ============================================================================
 # SINGLE CAVITY PASS
@@ -154,7 +181,7 @@ end
 
 """
     cavity_pass!(::PrismEr_YAGTopology, E_first, E_second, N_state, elements,
-                 loss_factor, params, config, iteration=0, buffers=AmplifyBuffers(params.n))
+                 loss_factor, params, config, iteration=0)
 
 One complete cavity pass with both beams, for the Er:YAG resonator with
 rotating prism:
@@ -178,46 +205,40 @@ function cavity_pass!(
     params::SimParams,
     config,
     iteration::Int = 0,   # Main-loop counter; drives the rotating prism angle
-    buffers::AmplifyBuffers = AmplifyBuffers(params.n)  # preallocated scratch
 )
     n1, n2 = N_state
+    plans  = (fft_plan=elements.fft_plan, ifft_plan=elements.ifft_plan)
 
     # Rotating prism phase for this iteration
-    prism_phase = compute_prism_phase(iteration, params, config)
+    prism_phase = compute_prism_phase(iteration, params, config, elements)
 
     # === Both beams to the rod ===
     # First beam: output mirror → rod
-    E_first = propagate(E_first, elements.prop_d1, elements.filter)
-    E_first = elements.gain_aperture .* E_first
-    E_first = elements.rod_lens .* E_first
-    E_first = propagate(E_first, elements.prop_rod, elements.filter)
+    E_first = propagate(E_first, elements.prop_d1; plans...)
+    E_first .*= elements.gain_lens                  # rod aperture + thermal lens
+    E_first = propagate(E_first, elements.prop_rod; plans...)
 
     # Second beam: rear mirror → rod
-    E_second = propagate(E_second, elements.prop_d2, elements.filter)
-    E_second = loss_factor .* E_second
-    E_second = elements.gain_aperture .* E_second
-    E_second = elements.rod_lens .* E_second
-    E_second = propagate(E_second, elements.prop_rod, elements.filter)
+    E_second = propagate(E_second, elements.prop_d2; plans...)
+    E_second .*= loss_factor .* elements.gain_lens  # cavity loss + rod aperture + thermal lens
+    E_second = propagate(E_second, elements.prop_rod; plans...)
 
     # === Both beams amplified together ===
     n1, n2, E_first, E_second = amplify_eryag(n1, n2, E_first, E_second, elements.gain_aperture,
-                                              params, config, buffers)
+                                              params, config, elements.amplify_buffers)
 
     # === First beam: rod → rear mirror ===
-    E_first = elements.rod_lens .* E_first
-    E_first = elements.gain_aperture .* E_first
-    E_first = loss_factor .* E_first
-    E_first = propagate(E_first, elements.prop_d2, elements.filter)
+    E_first .*= elements.gain_lens .* loss_factor   # rod aperture + thermal lens + cavity loss
+    E_first = propagate(E_first, elements.prop_d2; plans...)
     E_first = elements.rear .* prism_phase .* E_first   # rear mirror + rotating prism
 
     # === Second beam: rod → output coupling ===
-    E_second = elements.rod_lens .* E_second
-    E_second = elements.gain_aperture .* E_second
-    E_second = propagate(E_second, elements.prop_d1, elements.filter)
+    E_second .*= elements.gain_lens                 # rod aperture + thermal lens
+    E_second = propagate(E_second, elements.prop_d1; plans...)
 
     # Output coupling
-    E_out    = elements.out_lens .* E_second .* sqrt.(1.0 .- elements.output_refl)
-    E_second = E_second .* sqrt.(elements.output_refl) .* elements.output
+    E_out    = elements.out_lens .* E_second .* elements.sqrt_trans
+    E_second = E_second .* elements.sqrt_refl .* elements.output
 
     return E_first, E_second, (n1, n2), E_out
 end
@@ -244,6 +265,9 @@ the same gain (see README "Simultaneous Amplification of the Two Beams").
 
 Unlike the Nd:YAG case, this system has no closed-form solution because
 of the cross-relaxation term (`Wcross*n1^2`).
+
+Written as broadcasts (no scalar indexing), so the same code runs on CPU
+`Array`s and GPU `CuArray`s.
 """
 function amplify_eryag(n1, n2, E1, E2, aperture_mask, params::SimParams, config,
                        buffers::AmplifyBuffers)
@@ -257,11 +281,10 @@ function amplify_eryag(n1, n2, E1, E2, aperture_mask, params::SimParams, config,
     del = 20
     dt  = config.Tpal / del
 
-    # Add spontaneous emission noise to each beam
+    # Add spontaneous emission noise to each beam (random phase inside the rod aperture)
     N_eff = n2 .- n1
     noise = sqrt.(max.(N_eff, 0.0) .* config.Tpal / params.Tfluor / 100)
-    rnd_phase() = [aperture_mask[i,j] > 0.1 ? exp(2π*im*rand()) : 0.0+0.0im
-                   for i in 1:params.n, j in 1:params.n]
+    rnd_phase() = ifelse.(aperture_mask .> 0.1, cis.(2π .* rand!(similar(aperture_mask, Float64))), zero(ComplexF64))
     E1_init = E1 .+ noise .* rnd_phase()
     E2_init = E2 .+ noise .* rnd_phase()
 
