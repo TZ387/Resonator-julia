@@ -14,31 +14,8 @@ given parameter vectors, e.g.
 works for any driver function with a matching keyword-argument signature.
 """
 function run_sweep(f, pairs::Pair{Symbol}...; save_results=true)
-    keys_   = [p.first  for p in pairs]
     values_ = [p.second for p in pairs]
-    total   = prod(length(v) for v in values_)
-
-    println("\n" * "="^60)
-    println("Parameter sweep: $(total) run(s)")
-    for (k, v) in zip(keys_, values_)
-        println("  $(k): $(v)")
-    end
-    println("="^60)
-
-    all_results = []
-    run_idx     = 0
-    for combo in Iterators.product(values_...)
-        run_idx  += 1
-        overrides = NamedTuple{Tuple(keys_)}(combo)
-        println("\n[Sweep $(run_idx)/$(total)]")
-        push!(all_results, f(; save_results=save_results, overrides...))
-    end
-
-    println("\n" * "="^60)
-    println("Sweep complete: $(total) run(s) finished.")
-    println("="^60)
-
-    return all_results
+    return _run_combinations(f, "Parameter sweep", pairs, Iterators.product(values_...), save_results)
 end
 
 """
@@ -59,19 +36,26 @@ function run_sweep_zip(f, pairs::Pair{Symbol}...; save_results=true)
               "Got: $(join(["$(k): $(l)" for (k, l) in zip(keys_, lengths)], ", "))")
     end
 
-    total = first(lengths)
+    return _run_combinations(f, "Parameter sweep (zip)", pairs, zip(values_...), save_results)
+end
+
+# Shared loop of run_sweep and run_sweep_zip: call `f` once for each
+# combination of values (one value per parameter in `pairs`).
+function _run_combinations(f, title, pairs, combinations, save_results)
+    keys_ = Tuple(p.first for p in pairs)
+    total = length(combinations)
 
     println("\n" * "="^60)
-    println("Parameter sweep (zip): $(total) run(s)")
-    for (k, v) in zip(keys_, values_)
+    println("$(title): $(total) run(s)")
+    for (k, v) in pairs
         println("  $(k): $(v)")
     end
     println("="^60)
 
     all_results = []
-    for i in 1:total
-        overrides = NamedTuple{Tuple(keys_)}(Tuple(v[i] for v in values_))
-        println("\n[Sweep $(i)/$(total)]")
+    for (run_idx, combo) in enumerate(combinations)
+        overrides = NamedTuple{keys_}(combo)
+        println("\n[Sweep $(run_idx)/$(total)]")
         push!(all_results, f(; save_results=save_results, overrides...))
     end
 
