@@ -296,44 +296,50 @@ end
 # ============================================================================
 
 """
-    spatial_moment(profile, params) -> (moment_x, moment_y)
+    spatial_moment(profile, params; centroid=false) -> (moment_x, moment_y)
 
-Second spatial moment of intensity `profile` about its centroid, in x
-and y. Used together with [`angular_moment`](@ref) to compute the M²
-beam quality parameter. Matches MATLAB `pronfx.m`/`pronfy.m`.
+Second spatial moment of intensity `profile` in x and y, about the grid
+centre (matches MATLAB `pronfx.m`/`pronfy.m`), or about the beam
+centroid with `centroid=true`. The two differ for an off-axis beam. Used
+together with [`angular_moment`](@ref) to compute the M² beam quality
+parameter.
 """
-function spatial_moment(profile, params)
+function spatial_moment(profile, params; centroid=false)
     coord = -params.interval/2 .+ (0:params.n-1) .* params.delta
-    return _second_moments(profile, coord)
+    return _second_moments(profile, coord, centroid)
 end
 
 """
-    angular_moment(profile_fft, params) -> (moment_x, moment_y)
+    angular_moment(profile_fft, params; centroid=false) -> (moment_x, moment_y)
 
 Second angular moment (far-field divergence) of `profile_fft`, in x and
-y. `profile_fft` should typically be `fftshift(fft(field))`. Matches
-MATLAB `proffx.m`/`proffy.m`.
+y, about the grid centre (matches MATLAB `proffx.m`/`proffy.m`) or, with
+`centroid=true`, about the far-field centroid. `profile_fft` should
+typically be `fftshift(fft(field))`.
 """
-function angular_moment(profile_fft, params)
-    return _second_moments(profile_fft, freq_grid(params))
+function angular_moment(profile_fft, params; centroid=false)
+    return _second_moments(profile_fft, freq_grid(params), centroid)
 end
 
 # Second moments of `profile` along x (columns) and y (rows) on the 1-D
-# grid `coord`, about the grid centre.
-function _second_moments(profile, coord)
+# grid `coord`, about the grid centre or, if `centroid`, the centroid.
+function _second_moments(profile, coord, centroid)
     profile_sum = sum(profile)
     if profile_sum < eps()
         return 0.0, 0.0
     end
 
-    coord_avg = sum(coord) / length(coord)
-    temp = (coord .- coord_avg).^2
+    cx = cy = sum(coord) / length(coord)
+    if centroid
+        cx = sum(profile * coord) / profile_sum
+        cy = sum(coord' * profile) / profile_sum
+    end
 
     # Julia has no row/column-vector distinction like MATLAB's
     # profil*temp' vs temp*profil, so both directions are plain matrix
-    # products against the same squared-deviation vector `temp`.
-    moment_x = sum(profile * temp) / profile_sum
-    moment_y = sum(temp' * profile) / profile_sum
+    # products against a squared-deviation vector.
+    moment_x = sum(profile * (coord .- cx).^2) / profile_sum
+    moment_y = sum(((coord .- cy).^2)' * profile) / profile_sum
 
     return max(moment_x, 0.0), max(moment_y, 0.0)
 end

@@ -285,13 +285,21 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
     end
     
     # Spatial and angular moments
+    intensity_FF_shifted = fftshift(intensity_FF)
     spatial_x, spatial_y = spatial_moment(intensity_NF, params)
-    angular_x, angular_y = angular_moment(fftshift(intensity_FF), params)
+    angular_x, angular_y = angular_moment(intensity_FF_shifted, params)
     
     # M² beam quality parameters (matching MATLAB calculation)
     M2x = 4π * sqrt(angular_x) * sqrt(spatial_x)
     M2y = 4π * sqrt(angular_y) * sqrt(spatial_y)
     
+    # Same, with moments about the beam centroid instead of the grid centre
+    # (larger than the above only for an off-axis beam, e.g. a tilted prism)
+    spatial_cx, spatial_cy = spatial_moment(intensity_NF, params; centroid=true)
+    angular_cx, angular_cy = angular_moment(intensity_FF_shifted, params; centroid=true)
+    M2x_centroid = 4π * sqrt(angular_cx) * sqrt(spatial_cx)
+    M2y_centroid = 4π * sqrt(angular_cy) * sqrt(spatial_cy)
+
     beam_diameter_x = 4 * sqrt(spatial_x)
     beam_diameter_y = 4 * sqrt(spatial_y)
     beam_div_x = 4 * sqrt(angular_x) * params.lam
@@ -300,6 +308,8 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
     println("\n=== Beam Quality Parameters ===")
     println("M²x = ", @sprintf("%.2f", M2x))
     println("M²y = ", @sprintf("%.2f", M2y))
+    println("M²x (about centroid) = ", @sprintf("%.2f", M2x_centroid))
+    println("M²y (about centroid) = ", @sprintf("%.2f", M2y_centroid))
     println("\nBeam diameter (1/e²):")
     println("  dx = ", @sprintf("%.2f mm", beam_diameter_x * 1000))
     println("  dy = ", @sprintf("%.2f mm", beam_diameter_y * 1000))
