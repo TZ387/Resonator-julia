@@ -210,36 +210,25 @@ under that directory (created if it doesn't exist).
 function plot_all_results(results, params, config, filepath="")
     println("\nGenerating plots...")
 
-    # Main plots
-    p1 = plot_power_vs_time(results, config)
-    p2 = plot_energy_analysis(results, config)
-    p3 = plot_beam_profiles(results, params)
-    p4 = plot_beam_cross_sections(results, params)
-    p5 = plot_3d_profile(results, params, field=:NF)
-    p6 = plot_far_field_3d(results, params)
+    plots = (
+        power          = plot_power_vs_time(results, config),
+        energy         = plot_energy_analysis(results, config),
+        profiles       = plot_beam_profiles(results, params),
+        cross_sections = plot_beam_cross_sections(results, params),
+        profile_3d_nf  = plot_3d_profile(results, params, field=:NF),
+        profile_3d_ff  = plot_far_field_3d(results, params),
+    )
+    filenames = ("01_power_vs_time.png", "02_energy_analysis.png", "03_beam_profiles.png",
+                 "04_beam_cross_sections.png", "05_3d_nf_profile.png", "06_3d_ff_profile.png")
 
-    # Display
-    display(p1)
-    display(p2)
-    display(p3)
-    display(p4)
-    display(p5)
-    display(p6)
+    foreach(display, plots)
 
-    # Save figures if filepath is provided
     if !isempty(filepath)
-        mkpath(filepath)  # Ensure directory exists
-        # Ensure filepath ends with a separator
-        save_path = endswith(filepath, ['/', '\\']) ? filepath : filepath * "/"
-
-        savefig(p1, save_path * "01_power_vs_time.png")
-        savefig(p2, save_path * "02_energy_analysis.png")
-        savefig(p3, save_path * "03_beam_profiles.png")
-        savefig(p4, save_path * "04_beam_cross_sections.png")
-        savefig(p5, save_path * "05_3d_nf_profile.png")
-        savefig(p6, save_path * "06_3d_ff_profile.png")
+        mkpath(filepath)
+        for (p, name) in zip(plots, filenames)
+            savefig(p, joinpath(filepath, name))
+        end
     end
 
-    return (power=p1, energy=p2, profiles=p3, cross_sections=p4,
-            profile_3d_nf=p5, profile_3d_ff=p6)
+    return plots
 end
