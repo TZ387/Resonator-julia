@@ -151,16 +151,19 @@ use_gpu = false   # set true to run the simulation on the GPU via CUDA.jl
 results = main(; use_gpu=use_gpu);
 
 # Parameter sweep: run_sweep calls main once for every combination of the
-# listed values. To use it, comment out the single run above and uncomment:
+# listed values. To use it, comment out `results = main(...)` above (keep
+# the use_gpu line) and uncomment:
 #
 # results = run_sweep(main,
 #     :R_rear            => collect(1.0:1.0:7.0),
 #     :initial_inversion => [0.0107, 0.0117, 0.0127],
+#     :use_gpu           => [use_gpu],
 # );
 #
 # results = run_sweep(main,
-#     :Qt0    => [30e-9, 50e-9, 70e-9],
-#     :R_rear => [5.0, 7.0],
+#     :Qt0     => [30e-9, 50e-9, 70e-9],
+#     :R_rear  => [5.0, 7.0],
+#     :use_gpu => [use_gpu],
 # );
 
 nothing # suppress REPL output
