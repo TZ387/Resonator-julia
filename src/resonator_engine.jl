@@ -280,9 +280,9 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
     println("Peak power: ", @sprintf("%.3e W", maximum(power_history)))
     println("Total energy: ", @sprintf("%.3e J", sum(power_history) * config.Tres))
 
-    open("energy_output.txt", "a") do io
-    @printf(io, "%.3e\n", sum(power_history) * config.Tres)
-    end
+    # open("energy_output.txt", "a") do io
+    # @printf(io, "%.3e\n", sum(power_history) * config.Tres)
+    # end
     
     # Spatial and angular moments
     intensity_FF_shifted = fftshift(intensity_FF)
