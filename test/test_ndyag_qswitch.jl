@@ -14,8 +14,12 @@ using TimerOutputs
 using CUDA
 using FFTW: fftshift
 
-const RESONATOR_SKIP_AUTORUN = true
-include(joinpath(@__DIR__, "..", "examples", "qswitch_nd_yag", "example_ndyag_qswitch.jl"))
+# Load the example's definitions without running it: skip its top-level
+# `results = main(...)` line (wrapped in :toplevel by its trailing `;`).
+is_run(ex) = Meta.isexpr(ex, :toplevel) ? any(is_run, ex.args) :
+             Meta.isexpr(ex, :(=)) && ex.args[1] === :results
+include(ex -> is_run(ex) ? nothing : ex,
+        joinpath(@__DIR__, "..", "examples", "qswitch_nd_yag", "example_ndyag_qswitch.jl"))
 
 @testset "example_ndyag_qswitch" begin
     n_trials = 3

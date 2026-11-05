@@ -146,11 +146,6 @@ end
 # ENTRY POINT
 # ============================================================================
 
-# test/test_ndyag_qswitch.jl sets RESONATOR_SKIP_AUTORUN before `include`-ing
-# this file, so it can reuse setup_parameters/setup_cavity/main without
-# triggering the default run below.
-if !@isdefined(RESONATOR_SKIP_AUTORUN)
-
 # Single default run:
 use_gpu = false   # set true to run the simulation on the GPU via CUDA.jl
 results = main(; use_gpu=use_gpu);
@@ -167,7 +162,5 @@ results = main(; use_gpu=use_gpu);
 #     :Qt0    => [30e-9, 50e-9, 70e-9],
 #     :R_rear => [5.0, 7.0],
 # );
-
-end # RESONATOR_SKIP_AUTORUN
 
 nothing # suppress REPL output
