@@ -38,9 +38,9 @@ include(ex -> is_run(ex) ? nothing : ex,
             @test issorted(results.time)
             @test size(results.final_inversion) == (params.n, params.n)
 
-            # Bounds are based on ~24 manual CPU+GPU runs of this default
-            # config during development (energy 5.98-6.19 J, peak power
-            # 0.93e9-1.27e9 W, M2x/M2y 10.56-11.88) — narrow enough to catch
+            # Bounds are based on 24 manual CPU+GPU runs of this default
+            # config with both beams amplified together (energy 6.09-6.29 J,
+            # peak power 0.89e9-1.34e9 W, M2x/M2y 10.28-11.85) — narrow enough to catch
             # a real regression, with a few-fold margin on each side to
             # absorb the run-to-run stochastic variation itself. If a
             # config parameter changes, re-derive these from fresh runs
