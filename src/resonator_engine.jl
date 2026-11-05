@@ -13,9 +13,6 @@ faster ABCD matrix methods instead.
 
 using FFTW, Printf
 
-# spatial_moment and angular_moment are defined in optics.jl, which is
-# included before this file by ResonatorJulia.jl — no include or using needed.
-
 # ============================================================================
 # PARAMETER STRUCTURE
 # ============================================================================
@@ -91,24 +88,15 @@ each pass; otherwise the cavity runs fully open. Topologies do not need to
 concern themselves with this — they always receive the already-computed
 scalar `loss_factor` in `cavity_pass!`.
 
-`cavity_pass!`, `initialize_gain_medium`, and `extract_inversion_energy` are
-declared below as empty generic functions and exported by `ResonatorJulia`,
-so a topology file implements them by adding methods to these *same*
-functions, not by defining new same-named ones. That requires
+A topology file must start with
 `import ResonatorJulia: cavity_pass!, initialize_gain_medium, extract_inversion_energy`
-at the top of the topology file — plain `using ResonatorJulia` only brings a
-name into scope for *reading*; Julia requires an explicit `import` before a
-bare `function f(...)` definition extends it instead of silently shadowing
-it with an unrelated same-named function.
+so that its `function cavity_pass!(...)` etc. add methods to these
+functions; with only `using ResonatorJulia` they would silently define
+new, unrelated functions that `run_simulation` never calls.
 """
 abstract type ResonatorTopology end
 
-# Interface stubs (zero methods): each topology file adds a method to these
-# via `import ResonatorJulia: cavity_pass!, initialize_gain_medium,
-# extract_inversion_energy` followed by a plain `function ... end` — see the
-# docstring above. Declaring them here (rather than letting topology files
-# create same-named functions of their own in Main) means `run_simulation`
-# below can call them as ordinary, unqualified generic functions.
+# Interface stubs: topology files add the methods (see docstring above)
 function cavity_pass! end
 function initialize_gain_medium end
 function extract_inversion_energy end
@@ -125,10 +113,7 @@ function run_simulation(
 )
     println("Initializing fields...")
     
-    # Initialize fields. Backend (CPU Array vs GPU CuArray) follows
-    # elements.filter automatically — run_simulation itself never needs to
-    # know whether it's running on GPU; that's decided once, upstream, by
-    # build_elements(...; gpu=...).
+    # Initialize fields on the same backend (CPU or GPU) as the elements
     E_cw  = _zeros_like(elements.filter, ComplexF64)
     E_ccw = _zeros_like(elements.filter, ComplexF64)
     
@@ -218,11 +203,8 @@ end
 """
     _zeros_like(reference, ::Type{T}) -> zero-filled array
 
-Allocate a zero-filled array of element type `T`, with the same shape
-*and backend* (CPU `Array` or GPU `CuArray`) as `reference`. Used so
-`run_simulation` never has to know or ask whether it's running on GPU —
-it just follows whatever backend `elements` already lives on (set once,
-upstream, in `build_elements(...; gpu=...)`).
+Zero-filled array of element type `T` with the same shape and backend
+(CPU `Array` or GPU `CuArray`) as `reference`.
 """
 _zeros_like(reference, ::Type{T}) where {T} = fill!(similar(reference, T), zero(T))
 
@@ -314,11 +296,7 @@ function print_results(power_history, time_history, intensity_NF, intensity_FF,
         println("\nPulse duration (2σ): ", @sprintf("%.2f ns", t_width))
     end
     
-    # Print medium extraction energy only when the topology implements it.
-    # (Output energy from the field is already shown in the plots via plot_energy_analysis.)
-    # extract_inversion_energy is a package-level stub (see ResonatorTopology
-    # docstring) that always exists, so hasmethod here can never throw
-    # UndefVarError even for a topology that implements zero methods of it.
+    # Only for topologies that implement extract_inversion_energy
     if hasmethod(extract_inversion_energy, typeof.((topology, N_initial, N_final, params, config)))
         extracted_energy = extract_inversion_energy(topology, N_initial, N_final, params, config)
         println("Energy extracted from medium: ", @sprintf("%.3e J", extracted_energy))

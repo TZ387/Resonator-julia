@@ -14,9 +14,6 @@ Provides visualization of:
 using Plots, FFTW
 gr()  # set GR backend
 
-# spatial_moment and angular_moment are defined in optics.jl, which is
-# included before this file by ResonatorJulia.jl — no include or using needed.
-
 # ============================================================================
 # MAIN PLOTTING FUNCTIONS
 # ============================================================================
