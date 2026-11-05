@@ -135,8 +135,7 @@ ResonatorJulia/
 │   │   ├── example_ndyag_qswitch.jl         # User config: parameters, cavity setup, entry point (single run)
 │   │   ├── example_ndyag_prism_sweep.jl     # User config + entry point (rotating-prism parameter sweep)
 │   │   ├── example_ndyag_prism_bisection.jl # User config + entry point (rotating-prism bisection sweep)
-│   │   ├── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology (+ optional rotating prism)
-│   │   └── compare_gpu_cpu.jl          # Manual gpu=true vs gpu=false parity check
+│   │   └── resonator_ndyag_unstable.jl # Nd:YAG unstable resonator topology (+ optional rotating prism)
 │   └── qswitch_er_yag/
 │       ├── example_eryag_qswitch.jl    # User config: parameters, cavity setup, entry point
 │       └── resonator_eryag_prism.jl    # Er:YAG rotating prism topology
@@ -190,11 +189,6 @@ This requires a CUDA-capable NVIDIA GPU; `CUDA.jl` manages its own CUDA
 toolkit download automatically the first time it's used. GPU support is
 currently wired up for the Nd:YAG topology only — the Er:YAG example
 still runs on CPU.
-
-`examples/qswitch_nd_yag/compare_gpu_cpu.jl` runs several trials on each
-backend and prints summary statistics, as a manual sanity check that
-`gpu=true` and `gpu=false` agree beyond expected run-to-run noise — useful
-after changing `optics.jl`, `resonator_engine.jl`, or `amplify`.
 
 ## Profiling
 

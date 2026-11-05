@@ -91,10 +91,11 @@ long as it stays readable.
   from the repo root — don't redo this on every run.
 - GPU code paths (`use_gpu=true`) can only be exercised on a CUDA-capable
   machine. If you can't verify a GPU-path change by running it, say so
-  explicitly rather than silently skipping verification. When you can,
-  `examples/qswitch_nd_yag/compare_gpu_cpu.jl` runs both backends and prints
-  summary statistics — useful for checking a change to `optics.jl`,
-  `resonator_engine.jl`, or `amplify` didn't introduce a GPU/CPU divergence.
+  explicitly rather than silently skipping verification. When you can, check
+  that a change to `optics.jl`, `resonator_engine.jl`, or `amplify` didn't
+  introduce a GPU/CPU divergence by running the example a few times with
+  each backend and comparing the mean pulse energy, peak power and M² (single
+  runs differ anyway, since the simulation is stochastic).
 - Plots only render correctly inside VS Code's editor (per README's "Notes
   on Visualization" — other plotting backends are blocked by admin-rights
   restrictions on the dev machines). Don't treat a plot that fails to display
