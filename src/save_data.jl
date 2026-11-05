@@ -85,9 +85,7 @@ function _save_config(fid, config)
         if v isa Function
             # Cannot serialise functions; record the name as metadata instead
             push!(skipped, key)
-        elseif v isa Number
-            g[key] = v
-        elseif v isa AbstractString
+        elseif v isa Union{Number, AbstractString}
             g[key] = v
         else
             # Unexpected type – store its string representation
@@ -233,44 +231,18 @@ end
 # ----- reading ---------------------------------------------------------------
 
 """Read all datasets in an HDF5 group and return them as a NamedTuple."""
-function _load_group(group)
-    pairs_vec = Pair{Symbol, Any}[]
+_load_group(group) = NamedTuple(Symbol(key) => _read(group[key]) for key in keys(group))
 
-    for key in keys(group)
-        obj = group[key]
-        sym = Symbol(key)
-
-        if obj isa HDF5.Group
-            # Sub-group: complex array, tuple of arrays, or generic nested group
-            if haskey(attrs(obj), "complex") && attrs(obj)["complex"] == 1
-                # ComplexF64 array stored as real + imag datasets
-                re = read(obj["real"])
-                im_part = read(obj["imag"])
-                push!(pairs_vec, sym => complex.(re, im_part))
-            elseif haskey(attrs(obj), "tuple_length")
-                # Tuple of arrays, e.g. Er:YAG final_inversion = (n1, n2)
-                n = attrs(obj)["tuple_length"]
-                components = ntuple(i -> _read_component(obj, "component_$i"), n)
-                push!(pairs_vec, sym => components)
-            else
-                # Generic nested group → recurse (future-proof)
-                push!(pairs_vec, sym => _load_group(obj))
-            end
-        else
-            # Plain dataset
-            push!(pairs_vec, sym => read(obj))
-        end
-    end
-
-    return NamedTuple(pairs_vec)
-end
-
-"""Read one component of a stored tuple, handling complex arrays transparently."""
-function _read_component(group, name::String)
-    obj = group[name]
-    if obj isa HDF5.Group && haskey(attrs(obj), "complex") && attrs(obj)["complex"] == 1
-        return complex.(read(obj["real"]), read(obj["imag"]))
+"""Read one HDF5 dataset or sub-group written by `save_simulation`."""
+function _read(obj)
+    if !(obj isa HDF5.Group)
+        return read(obj)                              # plain dataset
+    elseif haskey(attrs(obj), "complex") && attrs(obj)["complex"] == 1
+        return complex.(read(obj["real"]), read(obj["imag"]))   # complex array
+    elseif haskey(attrs(obj), "tuple_length")
+        # Tuple of arrays, e.g. Er:YAG final_inversion = (n1, n2)
+        return ntuple(i -> _read(obj["component_$i"]), attrs(obj)["tuple_length"])
     else
-        return read(obj)
+        return _load_group(obj)                       # generic nested group
     end
 end
