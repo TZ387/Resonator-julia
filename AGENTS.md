@@ -141,22 +141,19 @@ self-explanatory from the name alone:
   examples use a rotating prism at the rear mirror as a passive Q-switch (see
   README "Rotating Prism" section).
 - **Bisection / threshold-finding** — `run_sweep_bisection` and the
-  alt-bisection cross-check in `example_ndyag_prism_bisection.jl` are
-  numerical experiments to locate the inversion threshold for stimulated
-  emission, not a general-purpose optimizer. If a bisection/threshold result
-  looks numerically "off," check against the physics (or ask) before
-  assuming the method itself is a bug — some of the cross-check logic looks
-  unusual by design (see the alt-bisection description in README's "Example
-  Folders" section).
+  threshold fit in `example_ndyag_prism_bisection.jl` are numerical
+  experiments to locate the inversion threshold for stimulated emission, not
+  a general-purpose optimizer. If a bisection/threshold result looks
+  numerically "off," check against the physics (or ask) before assuming the
+  method itself is a bug.
 
 ## Working style
 
 This is a research codebase built on the theoretical model in the
-dissertations cited in README.md. Some numerical methods (e.g. the
-alt-bisection cross-check) are intentional experiments, not obviously
-"clean" code that should be simplified on sight — cross-check against the
-physics/README before refactoring simulation algorithms, and ask if unsure
-whether unusual-looking logic is deliberate.
+dissertations cited in README.md. Some numerical methods are intentional
+experiments, not obviously "clean" code that should be simplified on sight —
+cross-check against the physics/README before refactoring simulation
+algorithms, and ask if unsure whether unusual-looking logic is deliberate.
 
 ## Git
 

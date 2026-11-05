@@ -226,6 +226,21 @@ function run_sweep_bisection(
 
 end
 
+"""
+    compute_intercepts(bisection_values, lnR) -> Vector{Float64}
+
+Split `bisection_values` into consecutive groups of `length(lnR)` and fit
+`lnR = k*x + n` (least squares) through each group, returning the
+intercepts `n`. For the groups to line up, the parameter `lnR` is derived
+from must be the first one passed to [`run_sweep_bisection`](@ref), so it
+varies fastest.
+"""
+function compute_intercepts(bisection_values, lnR)
+    m = length(lnR)
+    @assert length(bisection_values) % m == 0
+    return [(hcat(x, ones(m)) \ lnR)[2] for x in Iterators.partition(bisection_values, m)]
+end
+
 
 
 """

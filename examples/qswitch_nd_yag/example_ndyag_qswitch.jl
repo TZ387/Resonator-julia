@@ -4,10 +4,7 @@
 
 using ResonatorJulia
 using TimerOutputs   # brings @timeit into scope for this file and resonator_ndyag_unstable.jl below
-using CUDA            # required for the use_gpu flag below (build_elements(...; gpu=true))
-
-# `to` and `show_full` are both exported by ResonatorJulia — shared by
-# run_simulation, cavity_pass!, and the timed sections below.
+using CUDA           # required for use_gpu = true
 
 include("resonator_ndyag_unstable.jl")
 
@@ -23,8 +20,8 @@ function setup_parameters(; overrides...)
     lam = 1.064e-6                  # wavelength (m)
     k   = 2π / lam
 
-    c0     = 3e8
-    h      = 6.62e-34
+    c0     = 3e8                    # speed of light (m/s)
+    h      = 6.62e-34               # Planck constant (J·s)
     sig    = 2.8e-23                # stimulated emission cross-section (m²)
     n0     = 1.38e26                # Nd ion density (ions/m³)
     Tfluor = 230e-6                 # upper-level lifetime (s)
@@ -76,12 +73,12 @@ function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
         R_rear = 7.0,                         # rear mirror ROC (m, concave +)
         R_out  = -2.8,                        # output mirror ROC (m, convex −)
 
-        # Gaussian output coupling
-        R0_gauss      = 0.13,
-        R_edge_gauss  = 0.0,
-        w_gauss       = 0.0031,               # beam waist (m)
-        gauss_order   = 3,
-        gauss_x_offset = 0.0,
+        # Gaussian output coupling (super-Gaussian output-mirror reflectivity)
+        R0_gauss       = 0.13,                # on-axis reflectivity
+        R_edge_gauss   = 0.0,                 # reflectivity far off-axis
+        w_gauss        = 0.0031,              # profile waist (m)
+        gauss_order    = 3,                   # super-Gaussian order (edge steepness)
+        gauss_x_offset = 0.0,                 # profile center offset (m)
         gauss_y_offset = 0.0,
 
         f_rod = 65.0,                         # thermal lens focal length (m)
@@ -95,11 +92,12 @@ function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
 
         max_time          = 150e-9,           # simulation end time (s)
         max_iterations    = 250,              # maximum cavity passes
-        progress_interval = 20,              # print progress every N passes
+        progress_interval = 20,               # print progress every N passes
     )
 
     base_config = merge(base_config, NamedTuple(overrides))
 
+    # Derived from the values above — don't edit these directly
     config = merge(base_config, (
         f_out_lens = -2 * base_config.R_out,
         Tres = (base_config.d1 + base_config.dpal * base_config.nrod + base_config.d2) / params.c0,
@@ -116,7 +114,7 @@ end
 # ============================================================================
 
 function main(; save_results=true, use_gpu=false, overrides...)
-    reset_timer!(to)
+    reset_timer!(to)   # `to` is ResonatorJulia's shared profiler; view it with show_full(to)
 
     println("\n" * "="^60)
     if isempty(overrides)
@@ -148,19 +146,17 @@ end
 # ENTRY POINT
 # ============================================================================
 
-# run_sweep is defined in src/load_sweep.jl, part of ResonatorJulia (see
-# `using ResonatorJulia` above).
-
 # test/test_ndyag_qswitch.jl sets RESONATOR_SKIP_AUTORUN before `include`-ing
 # this file, so it can reuse setup_parameters/setup_cavity/main without
-# triggering the default GPU run below.
+# triggering the default run below.
 if !@isdefined(RESONATOR_SKIP_AUTORUN)
 
 # Single default run:
 use_gpu = false   # set true to run the simulation on the GPU via CUDA.jl
 results = main(; use_gpu=use_gpu);
 
-# Parameter sweep — uncomment and comment out the line above to use:
+# Parameter sweep: run_sweep calls main once for every combination of the
+# listed values. To use it, comment out the single run above and uncomment:
 #
 # results = run_sweep(main,
 #     :R_rear            => collect(1.0:1.0:7.0),

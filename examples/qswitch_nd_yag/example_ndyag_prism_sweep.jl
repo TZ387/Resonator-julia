@@ -3,8 +3,8 @@
 # Edit the parameters below, then run the file to sweep with run_sweep(...).
 
 using ResonatorJulia
-using TimerOutputs   # brings @timeit into scope for this file and resonator_ndyag_unstable.jl below
-using CUDA            # required for the use_gpu flag below (build_elements(...; gpu=true))
+using TimerOutputs   # needed for @timeit in resonator_ndyag_unstable.jl
+using CUDA           # required for use_gpu = true
 
 include("resonator_ndyag_unstable.jl")
 
@@ -20,8 +20,8 @@ function setup_parameters(; overrides...)
     lam = 1.064e-6                  # wavelength (m)
     k   = 2π / lam
 
-    c0     = 3e8
-    h      = 6.62e-34
+    c0     = 3e8                    # speed of light (m/s)
+    h      = 6.62e-34               # Planck constant (J·s)
     sig    = 2.8e-23                # stimulated emission cross-section (m²)
     n0     = 1.38e26                # Nd ion density (ions/m³)
     Tfluor = 230e-6                 # upper-level lifetime (s)
@@ -54,13 +54,12 @@ function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
     base_config = (
         loss             = 0.05,              # cavity round-trip loss
 
-        # Q-switch loss modulation — sigmoid ramp (see qswitch_loss_modulation
-        # function above).
+        # Q-switch loss modulation — off here (Qtrans0 = Qtrans1 = 1.0)
         loss_modulation = qswitch_loss_modulation,
         Qt0     = 50e-9,   # ramp midpoint time (s)
         Qdt     = 15e-9,   # ramp 10%-90% width (s)
-        Qtrans0 = 1.0,     # transmission before switching (closed)
-        Qtrans1 = 1.0,     # transmission after switching (open)
+        Qtrans0 = 1.0,     # transmission before switching
+        Qtrans1 = 1.0,     # transmission after switching
 
         # geometry
         d1   = 0.08,                          # output mirror → gain medium (m)
@@ -69,33 +68,33 @@ function setup_cavity(params::SimParams; gpu::Bool=false, overrides...)
         nrod = 1.82,                          # YAG refractive index
         r_rod = 0.005,                        # rod aperture radius (m)
 
-        # mirror curvatures
-        R_rear = 1000.0,                         # rear mirror ROC (m, concave +)
-        R_out  = -1000.0,                        # output mirror ROC (m, convex −)
+        # mirror curvatures (±1000 m: effectively flat mirrors)
+        R_rear = 1000.0,                      # rear mirror ROC (m, concave +)
+        R_out  = -1000.0,                     # output mirror ROC (m, convex −)
 
-        # Gaussian output coupling
-        R0_gauss      = 0.70,
-        R_edge_gauss  = 0.0,
-        w_gauss       = 0.006,               # beam waist (m)
-        gauss_order   = 3,
-        gauss_x_offset = 0.0,
+        # Gaussian output coupling (super-Gaussian output-mirror reflectivity)
+        R0_gauss       = 0.70,                # on-axis reflectivity
+        R_edge_gauss   = 0.0,                 # reflectivity far off-axis
+        w_gauss        = 0.006,               # profile waist (m)
+        gauss_order    = 3,                   # super-Gaussian order (edge steepness)
+        gauss_x_offset = 0.0,                 # profile center offset (m)
         gauss_y_offset = 0.0,
 
         f_rod = 65.0,                         # thermal lens focal length (m)
 
-        # === Rotating Prism ===
-        prism_alpha_start = -5*3*0.2e-3,  # Tilt angle at start of simulation (rad)
-        # prism_alpha_end   =  0.1,  # Tilt angle at end of simulation (rad)
+        # Rotating prism — static (prism_alpha_end = prism_alpha_start below)
+        prism_alpha_start = -5*3*0.2e-3,      # tilt angle (rad)
 
         initial_inversion = 0.0107,           # initial population inversion
 
         max_time          = 450e-9,           # simulation end time (s)
         max_iterations    = 750,              # maximum cavity passes
-        progress_interval = 20,              # print progress every N passes
+        progress_interval = 20,               # print progress every N passes
     )
 
     base_config = merge(base_config, NamedTuple(overrides))
 
+    # Derived from the values above — don't edit these directly
     config = merge(base_config, (
         f_out_lens = -2 * base_config.R_out,
         Tres = (base_config.d1 + base_config.dpal * base_config.nrod + base_config.d2) / params.c0,
@@ -143,37 +142,18 @@ end
 # ENTRY POINT
 # ============================================================================
 
-# run_sweep is defined in src/load_sweep.jl, part of ResonatorJulia (see
-# `using ResonatorJulia` above).
-
-# Single default run:
+# Single run (comment out the sweep below if you use this):
 # results = main();
 
-# Parameter sweep — uncomment and comment out the line above to use:
-#
+use_gpu = false   # true = run on the GPU via CUDA.jl
 
-use_gpu = false # set true to run every sweep evaluation on the GPU via CUDA.jl
-
+# Parameter sweep: run_sweep calls main once for every combination of the
+# listed values.
 results = run_sweep(main,
-    # :prism_alpha_start    => [-0.001, -0.0005, 0, 0.0005, 0.001],
-    # :initial_inversion => [0.009, 0.0107, 0.012]
-    #:initial_inversion => [0.000, 0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003, 0.0035,
-    #0.004, 0.0045, 0.005, 0.0055, 0.006, 0.0065, 0.007, 0.0075, 0.008,
-    #0.0085, 0.009, 0.0095, 0.01],
-    :initial_inversion => [
-    0.00000, 0.00025, 0.00050, 0.00075, 0.00100, 0.00125, 0.00150, 0.00175,
-    0.00200, 0.00225, 0.00250, 0.00275, 0.00300, 0.00325, 0.00350, 0.00375,
-    0.00400, 0.00425, 0.00450, 0.00475, 0.00500, 0.00525, 0.00550, 0.00575,
-    0.00600, 0.00625, 0.00650, 0.00675, 0.00700, 0.00725, 0.00750, 0.00775,
-    0.00800, 0.00825, 0.00850, 0.00875, 0.00900, 0.00925, 0.00950, 0.00975,
-    0.01000, 0.01025, 0.01050, 0.01075, 0.01100, 0.01125, 0.01150, 0.01175,
-    0.01200, 0.01225, 0.01250, 0.01275, 0.01300, 0.01325, 0.01350, 0.01375,
-    0.01400, 0.01425, 0.01450, 0.01475, 0.01500],
-    :R0_gauss => [0.13,0.3,0.5,0.7],
-    :prism_alpha_start    => [0.00075],
-    # Fixed (length-1) so it doesn't add extra sweep points — just forwards
-    # `use_gpu` into every main(...) call above via the overrides splat.
+    :initial_inversion => collect(0.0:0.00025:0.015),
+    :R0_gauss          => [0.13, 0.3, 0.5, 0.7],
+    :prism_alpha_start => [0.00075],
     :use_gpu => [use_gpu]
 );
 
-nothing # surpress REPL output
+nothing # suppress REPL output
