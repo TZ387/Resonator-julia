@@ -303,25 +303,8 @@ and y. Used together with [`angular_moment`](@ref) to compute the M²
 beam quality parameter. Matches MATLAB `pronfx.m`/`pronfy.m`.
 """
 function spatial_moment(profile, params)
-    n = params.n
-    o = 1:n
-    coord = -params.interval/2 .+ (o .- 1) .* params.delta
-
-    profile_sum = sum(profile)
-    if profile_sum < eps()
-        return 0.0, 0.0
-    end
-
-    coord_avg = sum(coord) / n
-    temp = (coord .- coord_avg).^2
-
-    # Julia has no row/column-vector distinction like MATLAB's
-    # profil*temp' vs temp*profil, so both directions are plain matrix
-    # products against the same squared-deviation vector `temp`.
-    moment_x = sum(profile * temp) / profile_sum
-    moment_y = sum(temp' * profile) / profile_sum
-
-    return max(moment_x, 0.0), max(moment_y, 0.0)
+    coord = -params.interval/2 .+ (0:params.n-1) .* params.delta
+    return _second_moments(profile, coord)
 end
 
 """
@@ -332,20 +315,25 @@ y. `profile_fft` should typically be `fftshift(fft(field))`. Matches
 MATLAB `proffx.m`/`proffy.m`.
 """
 function angular_moment(profile_fft, params)
-    n = params.n
-    o = 1:n
-    freq = -1/(2*params.delta) .+ (1/(n*params.delta)) .* o
+    return _second_moments(profile_fft, freq_grid(params))
+end
 
-    profile_sum = sum(profile_fft)
+# Second moments of `profile` along x (columns) and y (rows) on the 1-D
+# grid `coord`, about the grid centre.
+function _second_moments(profile, coord)
+    profile_sum = sum(profile)
     if profile_sum < eps()
         return 0.0, 0.0
     end
 
-    freq_avg = sum(freq) / n
-    temp = (freq .- freq_avg).^2
+    coord_avg = sum(coord) / length(coord)
+    temp = (coord .- coord_avg).^2
 
-    moment_x = sum(profile_fft * temp) / profile_sum
-    moment_y = sum(temp' * profile_fft) / profile_sum
+    # Julia has no row/column-vector distinction like MATLAB's
+    # profil*temp' vs temp*profil, so both directions are plain matrix
+    # products against the same squared-deviation vector `temp`.
+    moment_x = sum(profile * temp) / profile_sum
+    moment_y = sum(temp' * profile) / profile_sum
 
     return max(moment_x, 0.0), max(moment_y, 0.0)
 end
