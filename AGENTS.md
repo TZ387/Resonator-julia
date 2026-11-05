@@ -43,6 +43,25 @@ Other conventions:
   Structure" / "Architecture Overview" sections of README.md so the docs
   don't drift from the code.
 
+## Less is more
+
+The codebase should stay lean. Prefer the solution with the least code, as
+long as it stays readable.
+
+- **New features.** Add only the code the feature needs. No boilerplate, and
+  no options or abstractions for cases that don't exist yet.
+- **Existing code.** If you see something that can be written more simply
+  and with less code, take the opportunity, as its own commit separate from
+  the task you were given (see Git below). Simulation algorithms and
+  numerical methods are the exception: see Working style below before
+  simplifying those.
+- **Examples.** In `examples/*/example_*.jl`, readability for a lab user wins
+  over brevity (see File conventions above).
+- **Comments.** Keep them few and short. Comment only what the code doesn't
+  make obvious; no long explanatory blocks, and no comments that restate the
+  code. Units and physical meaning on parameters, as in the example files,
+  are the kind worth keeping.
+
 ## Running and verifying changes
 
 - **Do not proactively write a test.** Writing a new example and writing its
@@ -138,3 +157,17 @@ alt-bisection cross-check) are intentional experiments, not obviously
 "clean" code that should be simplified on sight — cross-check against the
 physics/README before refactoring simulation algorithms, and ask if unsure
 whether unusual-looking logic is deliberate.
+
+## Git
+
+- Commit locally only. Never push or otherwise write to the remote (no
+  `git push`, no pull/merge requests); the maintainer pushes.
+- One commit is one specific thing. Don't combine unrelated fixes or changes;
+  split them into separate commits. A single change that touches many files,
+  such as a rename across `src/` and every example, is still one commit.
+- Keep commit messages short. A simple commit gets one short subject line and
+  no body. Add a body only when the change needs explaining, such as a change
+  to the physics, a numerical method, or GPU/CPU behaviour.
+- Follow the existing history: imperative mood, capitalized, no prefix tags,
+  no trailing period. For example, `Add run_sweep_bisection function` or
+  `Enable running example_ndyag_prism_sweep on gpu`.
