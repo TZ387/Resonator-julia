@@ -228,7 +228,7 @@ All Nd:YAG driver scripts in `qswitch_nd_yag/` share the same `amplify` function
 
 $$\frac{df}{dt} = a f N, \qquad \frac{dN}{dt} = - b f N,$$
 
-where `f` is the photon density, `N` the population inversion, and `a`, `b` are stimulated emission coefficients. For Nd:YAG specifically, `a = σ c₀ / n_rod` and `b = 2σ c₀ / n_rod`, so both coefficients share the same base factor and are either both zero or both nonzero.
+where `f` is the photon density (the total of both beams, see "Simultaneous Amplification of the Two Beams" below), `N` the population inversion, and `a`, `b` are stimulated emission coefficients. For Nd:YAG specifically, `a = σ c₀ / n_rod` and `b = 2σ c₀ / n_rod`, so both coefficients share the same base factor and are either both zero or both nonzero.
 
 This system can be solved exactly. Multiplying the first equation by `b` and the second by `a` and adding them shows that `C = b f + a N` is a conserved quantity. Substituting `N = (C - b f) / a` into the photon equation gives a logistic ODE with the closed-form solution:
 
@@ -239,6 +239,24 @@ where `C = b f₀ + a N₀`. When `C ≈ 0` (both field and inversion are neglig
 This avoids RK4 integration inside the rod — no stiffness concerns, no per-step loops — and gives exact gain evolution each cavity pass.
 
 > **Note:** The more complex Er:YAG topology cannot be reduced to this two-equation form and uses a Runge-Kutta 4th-order solver instead.
+
+## Simultaneous Amplification of the Two Beams
+
+On every cavity pass both counter-propagating beams cross the gain medium at the same time. Both topologies therefore amplify them **together** on the same inversion (`amplify` for Nd:YAG, `amplify_eryag` for Er:YAG). Each beam's photon density grows at a rate set by the local inversion, which both beams share, so the ratio of the two intensities stays constant during the transit. The rate equations can then be solved for the total intensity, and both fields are scaled by the same gain. For Nd:YAG this uses the closed-form solution above with `f = f₁ + f₂`; for Er:YAG the RK4 integrates the total photon density.
+
+**Why this matters, and how it relates to the MATLAB codes.** The MATLAB reference codes (`resonator_popravljeno.m` for Nd:YAG, `resonator_Jezersek_rotirajoca_prizma_posodobljeno.m` for Er:YAG) and the Julia code before November 2026 amplify the two beams **one after the other**, so the second beam sees an already depleted medium. The order turned out to matter a lot, and the two codes used opposite orders, which explained a long-standing few-percent difference between them. Default `example_ndyag_qswitch.jl` config, 20 runs each (MATLAB run unmodified via `matlab -batch`):
+
+| | MATLAB (output-bound beam first) | Julia, rear-bound beam first (before Nov 2026) | Julia, MATLAB's order | Julia, both together (current) |
+|---|---|---|---|---|
+| Pulse energy | 6.12 J | 6.09 J | 6.12 J | 6.16 J |
+| Peak power | 0.95 GW | 1.11 GW | 0.94 GW | 1.03 GW |
+| Pulse duration (2σ) | 5.64 ns | 5.05 ns | 5.64 ns | 4.99 ns |
+| Beam diameter dx | 10.26 mm | 10.51 mm | 10.24 mm | 10.40 mm |
+| M²x | 10.79 | 11.15 | 10.75 | 10.97 |
+
+With MATLAB's order, every compared quantity (also dy, divergence, M²y) agreed with MATLAB within run-to-run noise, so the order was the only difference. Replacing the analytic `amplify` by MATLAB's RK4 (`ojac_rk1.m`) made no measurable difference. **The current Julia results therefore differ from MATLAB on purpose**: compared with the MATLAB Nd:YAG code, expect roughly 9% higher peak power, 11% shorter pulses, 1.4% larger beam diameter and 2% higher M². To reproduce MATLAB, amplify `E_second` and then `E_first` one after the other with the single-beam form of `amplify`.
+
+For Er:YAG, the single-pass gain is much lower (about 1.2× vs up to about 190× for Nd:YAG), so the effect is expected to be smaller; it has not been compared against MATLAB statistically yet.
 
 ## Running Tests
 
