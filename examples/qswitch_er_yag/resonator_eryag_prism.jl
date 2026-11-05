@@ -164,6 +164,9 @@ rotating prism:
 
 The rotating prism phase is recomputed from `iteration` each call,
 matching MATLAB's `rotirajoca_prizma = razjustiranost(...)` inside the loop.
+
+Both beams are in the rod at the same time, so they are amplified together
+on the same populations (see `amplify_eryag`).
 """
 function cavity_pass!(
     ::PrismEr_YAGTopology,
@@ -182,29 +185,32 @@ function cavity_pass!(
     # Rotating prism phase for this iteration
     prism_phase = compute_prism_phase(iteration, params, config)
 
-    # === First beam: Output mirror → rear mirror ===
+    # === Both beams to the rod ===
+    # First beam: output mirror → rod
     E_first = propagate(E_first, elements.prop_d1, elements.filter)
     E_first = elements.gain_aperture .* E_first
     E_first = elements.rod_lens .* E_first
     E_first = propagate(E_first, elements.prop_rod, elements.filter)
 
-    n1, n2, E_first = amplify_eryag(n1, n2, E_first, elements.gain_aperture, params, config, buffers)
-
-    E_first = elements.rod_lens .* E_first
-    E_first = elements.gain_aperture .* E_first
-    E_first = loss_factor .* E_first
-    E_first = propagate(E_first, elements.prop_d2, elements.filter)
-    E_first = elements.rear .* prism_phase .* E_first   # rear mirror + rotating prism
-
-    # === Second beam: Rear mirror → output coupling ===
+    # Second beam: rear mirror → rod
     E_second = propagate(E_second, elements.prop_d2, elements.filter)
     E_second = loss_factor .* E_second
     E_second = elements.gain_aperture .* E_second
     E_second = elements.rod_lens .* E_second
     E_second = propagate(E_second, elements.prop_rod, elements.filter)
 
-    n1, n2, E_second = amplify_eryag(n1, n2, E_second, elements.gain_aperture, params, config, buffers)
+    # === Both beams amplified together ===
+    n1, n2, E_first, E_second = amplify_eryag(n1, n2, E_first, E_second, elements.gain_aperture,
+                                              params, config, buffers)
 
+    # === First beam: rod → rear mirror ===
+    E_first = elements.rod_lens .* E_first
+    E_first = elements.gain_aperture .* E_first
+    E_first = loss_factor .* E_first
+    E_first = propagate(E_first, elements.prop_d2, elements.filter)
+    E_first = elements.rear .* prism_phase .* E_first   # rear mirror + rotating prism
+
+    # === Second beam: rod → output coupling ===
     E_second = elements.rod_lens .* E_second
     E_second = elements.gain_aperture .* E_second
     E_second = propagate(E_second, elements.prop_d1, elements.filter)
@@ -221,21 +227,25 @@ end
 # ============================================================================
 
 """
-    amplify_eryag(n1, n2, E, aperture_mask, params, config, buffers)
+    amplify_eryag(n1, n2, E1, E2, aperture_mask, params, config, buffers) -> (n1, n2, E1, E2)
 
-Amplify field `E` through the Er:YAG gain medium by integrating the
-3-level rate equations (ground state 0, lower level 1, upper level 2)
-with `del=20` sub-steps of Runge-Kutta 4, using preallocated `buffers`
-to avoid per-call allocation:
+Amplify the two counter-propagating fields `E1` and `E2` through the
+Er:YAG gain medium together, by integrating the 3-level rate equations
+(ground state 0, lower level 1, upper level 2) with `del=20` sub-steps of
+Runge-Kutta 4, using preallocated `buffers` to avoid per-call allocation:
 
     dn1/dt =  sig*c*phi*(beta2*n2 - alfa7*n1) + n2/tau2 - n1/tau1 - 2*Wcross*n1^2
     dn2/dt = -sig*c*phi*(beta2*n2 - alfa7*n1) - n2/tau2            +   Wcross*n1^2
     dphi/dt =  sig*c*phi*(beta2*n2 - alfa7*n1)
 
+`phi` is the total photon density of both beams. Both see the same
+populations, so their ratio stays constant and both fields are scaled by
+the same gain (see README "Simultaneous Amplification of the Two Beams").
+
 Unlike the Nd:YAG case, this system has no closed-form solution because
 of the cross-relaxation term (`Wcross*n1^2`).
 """
-function amplify_eryag(n1, n2, E, aperture_mask, params::SimParams, config,
+function amplify_eryag(n1, n2, E1, E2, aperture_mask, params::SimParams, config,
                        buffers::AmplifyBuffers)
     alfa7  = config.alfa7
     beta2  = config.beta2
@@ -247,14 +257,18 @@ function amplify_eryag(n1, n2, E, aperture_mask, params::SimParams, config,
     del = 20
     dt  = config.Tpal / del
 
-    # Add spontaneous emission noise
-    N_eff    = n2 .- n1
-    rnd_phase = [aperture_mask[i,j] > 0.1 ? exp(2π*im*rand()) : 0.0+0.0im
-                 for i in 1:params.n, j in 1:params.n]
-    E_init = E .+ sqrt.(max.(N_eff, 0.0) .* config.Tpal / params.Tfluor / 100) .* rnd_phase
+    # Add spontaneous emission noise to each beam
+    N_eff = n2 .- n1
+    noise = sqrt.(max.(N_eff, 0.0) .* config.Tpal / params.Tfluor / 100)
+    rnd_phase() = [aperture_mask[i,j] > 0.1 ? exp(2π*im*rand()) : 0.0+0.0im
+                   for i in 1:params.n, j in 1:params.n]
+    E1_init = E1 .+ noise .* rnd_phase()
+    E2_init = E2 .+ noise .* rnd_phase()
 
-    # Initial conditions (copies so we don't mutate the inputs)
-    I     = abs2.(E_init)
+    # Initial conditions: total photon density of both beams (copies so we
+    # don't mutate the inputs)
+    I_in  = abs2.(E1_init) .+ abs2.(E2_init)
+    I     = copy(I_in)
     n1_rk = max.(n1, 0.0)
     n2_rk = max.(n2, 0.0)
 
@@ -312,10 +326,10 @@ function amplify_eryag(n1, n2, E, aperture_mask, params::SimParams, config,
     n2_rk = max.(n2_rk, 0.0)
     I     = max.(I,     0.0)
 
-    # Recover output field (preserve phase, update amplitude)
-    E_out = E_init .* sqrt.(I ./ (abs2.(E_init) .+ 1e-12))
+    # Recover output fields: same gain for both (preserve phase, update amplitude)
+    gain = sqrt.(I ./ (I_in .+ 1e-12))
 
-    return n1_rk, n2_rk, E_out
+    return n1_rk, n2_rk, E1_init .* gain, E2_init .* gain
 end
 
 # ============================================================================
